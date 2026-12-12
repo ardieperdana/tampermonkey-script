@@ -1,0 +1,177 @@
+# Tampermonkey Scripts
+
+Kumpulan userscript pribadi. Semua script di repo ini punya `@updateURL` /
+`@downloadURL` yang menunjuk ke branch `main`, jadi Tampermonkey akan
+auto-update dari sini (asalkan `@version` dinaikkan setiap ada perubahan).
+
+## Daftar script
+
+| File | Versi | Fungsi |
+|---|---|---|
+| `4play.to-quick.user.js` | 8.0 | Auto-komentar + anti-adblock untuk 4play.to |
+| `heavenlydistrict-quick.user.js` | 6.0 | Auto-komentar + auto-like + anti-adblock |
+| `instmod-redirect.user.js` | 1.1 | Redirect `instmod.com` → `instamod.app` |
+| `subautoextract.user.js` | 1.3 | Ekstrak subtitle dari Subsource/SubDL tanpa ZIP |
+| `twitterdomainguard.user.js` | 4.3 | Blokir domain "gocek" dari X/Twitter |
+| `universalvideojump.user.js` | 9.2 | Tombol lompat video −30/−5/+5/+30 detik |
+| `yt-ytmusic-premium.user.js` | 3.1 | Logo premium di YouTube & YouTube Music |
+
+## Perbaikan v8/v6/v1.x/v4/v9/v3.1
+
+### `instmod-redirect` → 1.1
+- `@match` sampah ke `raw.githubusercontent.com` dihapus.
+- Apex `instmod.com` sekarang ikut ter-match (sebelumnya hanya `*.instmod.com`).
+- Penggantian domain hanya pada **hostname**; path/query/hash tidak ikut berubah.
+- Loop dicegah: kalau URL hasil sama dengan URL sekarang, tidak redirect.
+
+### `yt-ytmusic-premium` → 3.1
+- SVG disimpan **sekali** (versi terang diturunkan dari versi gelap). 15.8 KB → 8.3 KB.
+- YouTube pakai **CSS-only** (sembunyikan logo asli + background), jadi tetap
+  jalan untuk logo `<img>` maupun `<svg>` dan menangani tema terang/gelap.
+- YouTube Music tidak lagi cuma saat `load`: dipasang ulang lewat
+  `yt-navigate-finish` + MutationObserver + retry, jadi tidak gagal kalau
+  elemen `<ytmusic-logo>` belum ada saat load.
+
+### `subautoextract` → 1.3
+- Download pakai `GM_download` (chrome.downloads) → tidak lagi kena blok
+  "automatic multiple downloads" saat ada >1 subtitle.
+- Fallback otomatis ke anchor kalau `GM_download` gagal.
+- JSZip: kalau `@require` cdnjs gagal, ambil cadangan dari unpkg.
+- MutationObserver di-throttle (250 ms), tidak lagi jalan tiap mutasi DOM.
+- `alert()` diganti toast (tidak memblok UI).
+- Nama file disanitasi; `credentials` diperbaiki untuk SubDL.
+
+### `4play.to-quick` → 8.0
+- `sleep()` buta diganti `waitForAny()` → tidak gagal di koneksi lambat.
+- `setInterval(1000)` diganti MutationObserver + debounce (400 ms).
+- Sapuan overlay dibatasi ke `body > div`, tidak lagi seluruh dokumen.
+- Elemen yang berisi `textarea/form/video/input` tidak akan dihapus.
+- `location.reload()` diberi pengaman `sessionStorage` (anti loop).
+- `@match` mencakup subdomain; `@all-frames` dihapus.
+- **Auto-komentar tetap dipertahankan** sesuai permintaan.
+
+### `heavenlydistrict-quick` → 6.0
+- `document.querySelectorAll('*')` + `getComputedStyle()` per elemen **dihapus**.
+  Ini penyebab utama lag (≈4000 style-recalc/detik).
+- Feedback loop observer (nuke → mutasi → nuke) dihilangkan: callback hanya
+  memeriksa `addedNodes`, dengan debounce 300 ms.
+- `setInterval(500)` diganti observer + warmup 10x.
+- `sleep()` diganti `waitForAny()`.
+- **Auto-komentar & auto-like tetap dipertahankan** sesuai permintaan.
+
+### `twitterdomainguard` → 4.3
+- **Firebase tidak lagi terbuka.** Ada dua mode:
+  - `CFG.apiKey` kosong → penyimpanan **lokal** (`GM_setValue`). Tidak ada
+    data keluar, tidak ada yang bisa membaca daftar kamu.
+  - `CFG.apiKey` diisi → **anonymous auth** + rules `auth != null`
+    (lihat `firebase-rules.json`).
+- Domain matching pakai exact/akhiran, bukan substring bebas.
+- Jebakan tidak lagi false-positive: dicek `document.referrer` (harus dari X
+  atau kosong), jendela 8 detik (dari 15), dan one-shot.
+- Marketplace (Shopee/Tokped/TikTok/dll) dan `t.co`/`x.com` masuk
+  `NEVER_BLOCK` — tidak akan pernah ikut ter-block.
+- `highlight()` hanya memindai node baru (debounce 300 ms), bukan seluruh
+  timeline tiap mutasi.
+- `alert()` diganti toast; input domain bisa multiple (pisah koma).
+- Tombol **⬆ Paste list** untuk import daftar domain manual — menerima teks
+  dipisah koma/baris baru, JSON export Firebase, maupun shallow export.
+  Ini yang dipakai kalau database sudah dikunci (atau tidak mau cloud sama
+  sekali).
+
+### `universalvideojump` → 9.2
+- **Loop hanya hidup kalau ada video.** Dulu `setInterval(800)` jalan terus
+  di semua situs; sekarang dipicu oleh event `play`/`loadedmetadata` dan
+  berhenti sendiri setelah 4 detik tanpa video.
+- `video.currentTime` dibungkus `try/catch` → video DRM (Netflix/Disney+)
+  tidak lagi spam error di console, cuma muncul toast.
+- `dispatchEvent(new Event('timeupdate'))` yang tidak berguna dihapus.
+- `position: relative` hanya dipasang kalau parent memang `static`, dan
+  dikembalikan saat kontrol dilepas (tata letak situs tidak berubah).
+- Shortcut keyboard tidak membajak kalau `defaultPrevented` atau ada
+  Ctrl/Alt/Meta.
+- Note: **default lokal** (`GM_setValue`), Firebase hanya kalau `NOTES.apiKey`
+  diisi. Database `test-36da0.firebaseio.com` yang lama bersifat publik —
+  jangan dipakai lagi untuk data pribadi.
+- Mode tombol (−5/+5, semua, dll) sekarang tersimpan antar reload.
+
+## Setup Firebase (satu project untuk semua)
+
+Semua tool memakai **satu** Firebase project, dipisah per path:
+
+| Path | Dipakai oleh | Isi |
+|---|---|---|
+| `notes/` | notes web app (`/var/www/html/apps/notes`) + `universalvideojump` | catatan manual + link video |
+| `blockedDomains/` | `twitterdomainguard` | daftar domain yang diblokir |
+
+Langkah:
+
+1. Buat project baru (mis. `day-tools`) → aktifkan **Realtime Database**
+   (region `asia-southeast1`) → simpan URL-nya:
+   `https://<project>-default-rtdb.asia-southeast1.firebasedatabase.app`
+2. **Authentication → Sign-in method → Anonymous → Enable.**
+3. **Project settings → General → Your apps → Add app → Web (`</>`)** →
+   dari snippet `firebaseConfig` ambil `apiKey` (`AIza...`).
+   *Web API key hanya muncul kalau ada app terdaftar.*
+4. **Realtime Database → Rules** → tempel isi `firebase-rules.json` → Publish.
+5. Isi `FIREBASE.apiKey` + `FIREBASE.dbUrl` di:
+   - `twitterdomainguard.user.js`
+   - `universalvideojump.user.js`
+   - `app.js` di notes web app (+ muat `firebase-auth.js` dan
+     `signInAnonymously()` sebelum baca DB)
+
+   **Status repo ini: sudah terisi** untuk project `test-36da0`
+   (`https://test-36da0.firebaseio.com`). Project ID Firebase tidak bisa
+   di-rename, jadi nama itu permanen — ganti nama project berarti bikin
+   project baru dan migrasi ulang.
+
+6. Naikkan `@version` kedua script → install ulang di Tampermonkey.
+
+> API key Firebase **bukan rahasia** (memang dirancang ikut di kode client).
+> Yang menjaga data adalah Rules. Tapi karena script ini publik, siapa pun
+> yang memasangnya bisa anonymous-auth dan menulis ke path yang diizinkan.
+> Kalau itu mengganggu, pakai mode lokal (kosongkan `apiKey`).
+
+Kalau tidak mau cloud sama sekali: biarkan `apiKey`/`dbUrl` kosong. Kedua
+script jalan 100% lokal, dan daftar domain bisa dimasukkan lewat tombol
+**⬆ Paste list**.
+
+**Catatan jujur:** karena userscript ini publik, API key juga ikut publik.
+Dengan anonymous auth, siapa pun yang memakai script ini *tetap* bisa menulis
+ke path yang diizinkan (dengan format tervalidasi + batas panjang). Yang
+tertutup: akses tanpa auth, scraping bebas, dan penulisan sampah tanpa auth.
+Privasi total hanya didapat kalau rules dikunci `false` dan semua data lokal.
+
+## Migrasi dari project lama
+
+Backup & alat migrasi ada di `~/backups/firebase/` (tidak ikut repo):
+
+```bash
+cd ~/backups/firebase
+
+# 1. cek dulu apa yang akan diunggah (tidak menulis apa pun)
+node migrate.mjs --api-key "AIza..." \
+  --db-url "https://xxx-default-rtdb.asia-southeast1.firebasedatabase.app" --dry-run
+
+# 2. jalankan sungguhan
+node migrate.mjs --api-key "AIza..." \
+  --db-url "https://xxx-default-rtdb.asia-southeast1.firebasedatabase.app"
+```
+
+Sumber data:
+
+- `notes-test-36da0-*.json` — hasil backup 36 note dari `test-36da0`
+  (15 `tampermonkey_video`, 9 `manual_note`, 12 tanpa `type`).
+- `blockedDomains-export.json` — **export manual** dari console
+  `shitlink-517a6` (Rules → ⋯ → Export JSON). Database itu sudah 401,
+  jadi tidak bisa ditarik lewat API.
+
+Script migrasi idempoten: note dicek berdasarkan `timestamp|content` supaya
+tidak dobel kalau dijalankan dua kali.
+
+## Install
+
+```bash
+cd ~/userscripts && python3 -m http.server 8899 --bind 127.0.0.1
+```
+
+Buka `http://127.0.0.1:8899/` di browser, klik file, tekan **Install**.
