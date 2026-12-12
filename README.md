@@ -174,12 +174,35 @@ Sumber data:
 
 - `notes-test-36da0-*.json` — hasil backup 36 note dari `test-36da0`
   (15 `tampermonkey_video`, 9 `manual_note`, 12 tanpa `type`).
-- `blockedDomains-export.json` — **export manual** dari console
-  `shitlink-517a6` (Rules → ⋯ → Export JSON). Database itu sudah 401,
-  jadi tidak bisa ditarik lewat API.
+- `blockedDomains-export.json` — tidak dipakai; daftar domain dimulai dari
+  kosong dan terkumpul sendiri lewat jebakan di X.
 
 Script migrasi idempoten: note dicek berdasarkan `timestamp|content` supaya
 tidak dobel kalau dijalankan dua kali.
+
+## Pemisahan `notes/` → `videos/`
+
+Awalnya catatan manual dan link video menumpuk di satu node `notes/`, dibedakan
+hanya oleh field `type`. Sekarang dipisah jadi dua path, dan migrasinya
+dilakukan oleh `db-split.mjs`:
+
+```bash
+cd ~/backups/firebase
+node db-split.mjs --dry-run   # lihat rencana
+node db-split.mjs             # jalankan
+```
+
+Cara kerjanya: backup seluruh `notes/` dulu, lalu untuk tiap entri
+`type: tampermonkey_video` → `PUT videos/<key yang sama>` → verifikasi →
+baru `DELETE notes/<key>`. Kalau `videos/` belum diizinkan rules, script
+berhenti **tanpa** menghapus apa pun.
+
+## Catatan project lama
+
+Project `shitlink-517a6` (dipakai `twitterdomainguard` versi lama) sudah
+tidak dipakai — rules-nya 401, dan `@connect` script sudah dipindah ke
+`test-36da0.firebaseio.com`. Project itu bebas dihapus dari Firebase Console
+tanpa memengaruhi apa pun di repo ini.
 
 ## Install
 
