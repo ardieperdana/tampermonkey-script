@@ -1,298 +1,313 @@
 # Tampermonkey Scripts
 
-Kumpulan userscript pribadi. Semua script di repo ini punya `@updateURL` /
-`@downloadURL` yang menunjuk ke branch `main`, jadi Tampermonkey akan
-auto-update dari sini (asalkan `@version` dinaikkan setiap ada perubahan).
-Semua `@namespace` yang menunjuk GitHub memakai `https://github.com/ardieperdana`.
+A personal userscript collection. Every script here has `@updateURL` /
+`@downloadURL` pointing at the `main` branch, so Tampermonkey auto-updates from
+this repo (as long as `@version` is bumped on every change). Every
+GitHub-facing `@namespace` uses `https://github.com/ardieperdana`.
 
-## Daftar script
+The full Indonesian notes live in [`z_readme.md`](z_readme.md) (named with a
+`z_` prefix so it sorts to the bottom of the file list).
 
-| File | Versi | Fungsi |
+## Scripts
+
+| File | Version | What it does |
 |---|---|---|
-| `4play.to-quick.user.js` | 8.0 | Auto-komentar + anti-adblock untuk 4play.to |
-| `heavenlydistrict-quick.user.js` | 6.0 | Auto-komentar + auto-like + anti-adblock |
-| `instmod-redirect.user.js` | 1.1 | Redirect `instmod.com` → `instamod.app` |
-| `redirectguard.user.js` | 1.2 | Blokir redirect iklan + popunder di player video (`aaceimg`/`acezimg` dkk) |
-| `subautoextract.user.js` | 1.5 | Ekstrak subtitle dari Subsource/SubDL tanpa ZIP |
-| `twitterdomainguard.user.js` | 4.4 | Blokir domain "gocek" dari X/Twitter |
-| `universalvideojump.user.js` | 9.3 | Tombol lompat video −30/−5/+5/+30 detik |
-| `yt-ytmusic-premium.user.js` | 3.1 | Logo premium di YouTube & YouTube Music |
+| `4play.to-quick.user.js` | 8.0 | Auto-comment + anti-adblock for 4play.to |
+| `heavenlydistrict-quick.user.js` | 6.0 | Auto-comment + auto-like + anti-adblock |
+| `instmod-redirect.user.js` | 1.1 | Redirects `instmod.com` → `instamod.app` |
+| `redirectguard.user.js` | 1.2 | Blocks ad redirects + popunders on video players (`aaceimg`/`acezimg` etc.) |
+| `subautoextract.user.js` | 1.5 | Extracts subtitles from Subsource/SubDL without ZIP |
+| `twitterdomainguard.user.js` | 4.4 | Blocks "gocek" domains from X/Twitter |
+| `universalvideojump.user.js` | 9.3 | Video jump buttons −30/−5/+5/+30 seconds |
+| `yt-ytmusic-premium.user.js` | 3.1 | Premium logo on YouTube & YouTube Music |
 
-## Auto-update & notifikasi
+## Auto-update & notifications
 
-Tidak ada server push. Tampermonkey **mengecek sendiri** ke `@updateURL` secara
-berkala (default tiap **24 jam**, dari setting internal
-`scriptUpdateCheckPeriod = 86400000`) dan baru kasih notifikasi kalau `@version`
-di GitHub lebih tinggi dari yang terpasang.
+There is no push server. Tampermonkey **polls** `@updateURL` on its own
+(default every **24 hours**, from the internal
+`scriptUpdateCheckPeriod = 86400000`) and only notifies you when the `@version`
+on GitHub is higher than the installed one.
 
-Syarat supaya device lain ikut dapat notifikasi:
+Requirements for other devices to get the notification:
 
-1. Script dipasang dari URL GitHub (bukan file lokal / copy-paste).
-   Kalau dipasang manual, `@updateURL` tetap tersimpan kok — cek di tab
-   **Settings** script, pastikan Update URL-nya `raw.githubusercontent.com/...`.
-2. **Settings → Update Interval** diset lebih cepat kalau mau cepat (mis. 1–6
-   jam). Nilai ini per-device.
-3. **Settings → Show update notification** aktif (default aktif).
-4. Jangan edit script langsung di dashboard — TM menandai "local
-   modifications" dan auto-update dimatikan untuk script itu.
-5. Versi di repo dinaikkan setiap commit (wajib — kalau `@version` sama, TM
-   menganggap tidak ada update).
+1. The script was installed from the GitHub URL (not a local file or
+   copy-paste). If it was installed manually the `@updateURL` is still stored —
+   check the script's **Settings** tab and make sure the Update URL is
+   `raw.githubusercontent.com/...`.
+2. Set **Settings → Update Interval** lower on each device if you want faster
+   updates (e.g. 1–6 hours).
+3. Keep **Settings → Show update notification** enabled (it is by default).
+4. Do not edit the script in the dashboard — Tampermonkey marks it as "local
+   modifications" and disables auto-update for that script.
+5. Bump the version in the repo on every commit (required — if `@version` is
+   the same, Tampermonkey sees no update).
 
-Cek manual (tidak perlu nunggu 24 jam):
+Manual check (no need to wait 24 hours):
 
-- ikon Tampermonkey → **Check for userscripts updates**, atau
-- Dashboard → klik script → **Trigger Update**, atau
-- buka URL `@downloadURL` mentah lalu Install/Reinstall.
+- Tampermonkey icon → **Check for userscripts updates**, or
+- Dashboard → click the script → **Trigger Update**, or
+- open the raw `@downloadURL` and Install/Reinstall.
 
-Catatan: ganti `@namespace` pada script yang sudah terpasang bisa membuat TM
-menawarkan update sebagai entri baru. Kalau setelah update ada dua entri
-dengan nama sama, hapus yang lama sekali saja.
+Note: changing `@namespace` on an already installed script may make
+Tampermonkey offer the update as a new entry. If you end up with two entries
+with the same name after updating, just delete the old one once.
 
-## Perbaikan v8/v6/v1.x/v4/v9/v3.1
+## Fix log v8/v6/v1.x/v4/v9/v3.x
 
 ### `instmod-redirect` → 1.1
-- `@match` sampah ke `raw.githubusercontent.com` dihapus.
-- Apex `instmod.com` sekarang ikut ter-match (sebelumnya hanya `*.instmod.com`).
-- Penggantian domain hanya pada **hostname**; path/query/hash tidak ikut berubah.
-- Loop dicegah: kalau URL hasil sama dengan URL sekarang, tidak redirect.
+- Removed the junk `@match` for `raw.githubusercontent.com`.
+- Apex `instmod.com` is now matched too (previously only `*.instmod.com`).
+- Only the **hostname** is swapped; path/query/hash stay untouched.
+- Loop guard: if the resulting URL equals the current URL, no redirect.
 
 ### `yt-ytmusic-premium` → 3.1
-- SVG disimpan **sekali** (versi terang diturunkan dari versi gelap). 15.8 KB → 8.3 KB.
-- YouTube pakai **CSS-only** (sembunyikan logo asli + background), jadi tetap
-  jalan untuk logo `<img>` maupun `<svg>` dan menangani tema terang/gelap.
-- YouTube Music tidak lagi cuma saat `load`: dipasang ulang lewat
-  `yt-navigate-finish` + MutationObserver + retry, jadi tidak gagal kalau
-  elemen `<ytmusic-logo>` belum ada saat load.
+- The SVG is stored **once** (the light version is derived from the dark one).
+  15.8 KB → 8.3 KB.
+- YouTube uses **CSS-only** (hide the original logo + background), so it works
+  for both `<img>` and `<svg>` logos and handles light/dark themes.
+- YouTube Music no longer only runs on `load`: it is re-mounted via
+  `yt-navigate-finish` + MutationObserver + retry, so it does not fail when
+  the `<ytmusic-logo>` element does not exist yet at load time.
 
 ### `subautoextract` → 1.5
-- `@namespace` diseragamkan ke `https://github.com/ardieperdana`.
-- Download pakai `GM_download` (chrome.downloads) → tidak lagi kena blok
-  "automatic multiple downloads" saat ada >1 subtitle.
-- Fallback berlapis: `GM_download` gagal → anchor. Di Firefox `GM_download`
-  sering menolak `blob:` URL dari content script, jadi fallback ini penting.
-- Ambil ZIP: `fetch()` dulu; kalau CORS menolak (subsource.net →
-  api.subsource.net, subdl.com → dl.subdl.com beda origin), ulang lewat
-  `GM_xmlhttpRequest` (`@connect api.subsource.net`, `@connect dl.subdl.com`).
-  Sebelumnya fetch CORS-only → seluruh fitur bisa mati tanpa fallback.
-- JSZip: kalau `@require` cdnjs gagal, ambil cadangan dari unpkg.
-- MutationObserver di-throttle (250 ms), tidak lagi jalan tiap mutasi DOM.
-- `alert()` diganti toast (tidak memblok UI).
-- Nama file disanitasi; `credentials` diperbaiki untuk SubDL.
+- `@namespace` unified to `https://github.com/ardieperdana`.
+- Downloads use `GM_download` (chrome.downloads) → no longer hits the
+  "automatic multiple downloads" block when there is more than one subtitle.
+- Layered fallback: if `GM_download` fails → anchor. In Firefox `GM_download`
+  often rejects `blob:` URLs from a content script, so this fallback matters.
+- Fetching the ZIP: `fetch()` first; if CORS rejects it (subsource.net →
+  api.subsource.net, subdl.com → dl.subdl.com are different origins), retry
+  via `GM_xmlhttpRequest` (`@connect api.subsource.net`,
+  `@connect dl.subdl.com`). Previously it was CORS-only fetch, so the whole
+  feature could die without a fallback.
+- JSZip: if the cdnjs `@require` fails, load the backup from unpkg.
+- MutationObserver is throttled (250 ms), no longer running on every DOM
+  mutation.
+- `alert()` replaced with a toast (does not block the UI).
+- File names are sanitized; `credentials` fixed for SubDL.
 
 ### `4play.to-quick` → 8.0
-- `sleep()` buta diganti `waitForAny()` → tidak gagal di koneksi lambat.
-- `setInterval(1000)` diganti MutationObserver + debounce (400 ms).
-- Sapuan overlay dibatasi ke `body > div`, tidak lagi seluruh dokumen.
-- Elemen yang berisi `textarea/form/video/input` tidak akan dihapus.
-- `location.reload()` diberi pengaman `sessionStorage` (anti loop).
-- `@match` mencakup subdomain; `@all-frames` dihapus.
-- **Auto-komentar tetap dipertahankan** sesuai permintaan.
+- Blind `sleep()` replaced with `waitForAny()` → does not fail on slow
+  connections.
+- `setInterval(1000)` replaced with MutationObserver + debounce (400 ms).
+- Overlay sweep limited to `body > div`, no longer the whole document.
+- Elements containing `textarea/form/video/input` are never removed.
+- `location.reload()` guarded with `sessionStorage` (anti-loop).
+- `@match` covers subdomains; `@all-frames` removed.
+- **Auto-comment is kept** as requested.
 
 ### `heavenlydistrict-quick` → 6.0
-- `document.querySelectorAll('*')` + `getComputedStyle()` per elemen **dihapus**.
-  Ini penyebab utama lag (≈4000 style-recalc/detik).
-- Feedback loop observer (nuke → mutasi → nuke) dihilangkan: callback hanya
-  memeriksa `addedNodes`, dengan debounce 300 ms.
-- `setInterval(500)` diganti observer + warmup 10x.
-- `sleep()` diganti `waitForAny()`.
-- **Auto-komentar & auto-like tetap dipertahankan** sesuai permintaan.
+- `document.querySelectorAll('*')` + `getComputedStyle()` per element
+  **removed**. That was the main cause of lag (≈4000 style recalcs/second).
+- Observer feedback loop (nuke → mutation → nuke) removed: the callback only
+  checks `addedNodes`, with a 300 ms debounce.
+- `setInterval(500)` replaced with an observer + 10× warmup.
+- `sleep()` replaced with `waitForAny()`.
+- **Auto-comment & auto-like are kept** as requested.
 
 ### `twitterdomainguard` → 4.4
-- **Firebase tidak lagi terbuka.** Ada dua mode:
-  - `CFG.apiKey` kosong → penyimpanan **lokal** (`GM_setValue`). Tidak ada
-    data keluar, tidak ada yang bisa membaca daftar kamu.
-  - `CFG.apiKey` diisi → **anonymous auth** + rules `auth != null`
-    (lihat `firebase-rules.json`).
-- Domain matching pakai exact/akhiran, bukan substring bebas.
-- Jebakan tidak lagi false-positive: dicek `document.referrer` (harus dari X
-  atau kosong), jendela 8 detik (dari 15), dan one-shot.
-- Marketplace (Shopee/Tokped/TikTok/dll) dan `t.co`/`x.com` masuk
-  `NEVER_BLOCK` — tidak akan pernah ikut ter-block.
-- `highlight()` hanya memindai node baru (debounce 300 ms), bukan seluruh
-  timeline tiap mutasi.
-- `alert()` diganti toast; input domain bisa multiple (pisah koma).
-- Tombol **⬆ Paste list** untuk import daftar domain manual — menerima teks
-  dipisah koma/baris baru, JSON export Firebase, maupun shallow export.
-  Ini yang dipakai kalau database sudah dikunci (atau tidak mau cloud sama
-  sekali).
-- `@connect` diperbaiki ke `test-36da0.firebaseio.com`. Sebelumnya masih
-  `shitlink-517a6-...` (sisa project lama) → `GM_xmlhttpRequest` ke database
-  baru akan diblokir Tampermonkey karena domain tidak ada di `@connect`.
+- **Firebase is no longer wide open.** There are two modes:
+  - `CFG.apiKey` empty → **local** storage (`GM_setValue`). No data leaves the
+    device, and nobody can read your list.
+  - `CFG.apiKey` filled → **anonymous auth** + `auth != null` rules (see
+    `z_firebase-rules.json`).
+- Domain matching uses exact/suffix matching, not free substring matching.
+- The trap no longer false-positives: it checks `document.referrer` (must come
+  from X or be empty), an 8-second window (down from 15), and it is one-shot.
+- Marketplaces (Shopee/Tokped/TikTok/etc.) and `t.co`/`x.com` are in
+  `NEVER_BLOCK` — they will never be blocked.
+- `highlight()` only scans new nodes (300 ms debounce), not the whole timeline
+  on every mutation.
+- `alert()` replaced with a toast; the domain input accepts multiple values
+  (comma separated).
+- **⬆ Paste list** button imports a manual domain list — it accepts
+  comma/newline separated text, Firebase JSON exports, and shallow exports.
+  This is the way in when the database is locked (or when you do not want the
+  cloud at all).
+- `@connect` fixed to `test-36da0.firebaseio.com`. It used to point at
+  `shitlink-517a6-...` (leftover from the old project) → `GM_xmlhttpRequest`
+  to the new database would be blocked by Tampermonkey because the domain was
+  not in `@connect`.
 
 ### `universalvideojump` → 9.3
-- **Loop hanya hidup kalau ada video.** Dulu `setInterval(800)` jalan terus
-  di semua situs; sekarang dipicu oleh event `play`/`loadedmetadata` dan
-  berhenti sendiri setelah 4 detik tanpa video.
-- `video.currentTime` dibungkus `try/catch` → video DRM (Netflix/Disney+)
-  tidak lagi spam error di console, cuma muncul toast.
-- `dispatchEvent(new Event('timeupdate'))` yang tidak berguna dihapus.
-- `position: relative` hanya dipasang kalau parent memang `static`, dan
-  dikembalikan saat kontrol dilepas (tata letak situs tidak berubah).
-- Shortcut keyboard tidak membajak kalau `defaultPrevented` atau ada
-  Ctrl/Alt/Meta.
-- Note disimpan ke **`videos/`**, terpisah dari catatan murni di `notes/`.
-  Sebelumnya dua jenis data itu nyampur di satu node `notes/` dan web app
-  harus menebak dari field `type`.
-- Mode tombol (−5/+5, semua, dll) sekarang tersimpan antar reload.
+- **The loop only runs when a video exists.** It used to run
+  `setInterval(800)` on every site; now it is triggered by
+  `play`/`loadedmetadata` events and stops by itself after 4 seconds without a
+  video.
+- `video.currentTime` is wrapped in `try/catch` → DRM video
+  (Netflix/Disney+) no longer spams the console, just shows a toast.
+- The useless `dispatchEvent(new Event('timeupdate'))` is gone.
+- `position: relative` is only applied when the parent really is `static`, and
+  it is restored when the controls are removed (the site layout does not
+  change).
+- Keyboard shortcuts do not hijack when `defaultPrevented` or when
+  Ctrl/Alt/Meta is held.
+- Notes are stored under **`videos/`**, separate from pure notes in `notes/`.
+  Previously both kinds of data were mixed in one `notes/` node and the web app
+  had to guess from the `type` field.
+- Button mode (−5/+5, all, etc.) now persists across reloads.
 
-### `redirectguard` → 1.2 (baru)
+### `redirectguard` → 1.2 (new)
 
-Pengganti `aceimg no-redirect` yang tadinya cuma untuk satu situs. Sekarang
-satu script untuk semua player sejenis.
+The replacement for `aceimg no-redirect`, which only covered a single site.
+Now one script for every player of the same family.
 
-**1.2:** `@namespace` diseragamkan ke `https://github.com/ardieperdana`;
-tidak ada perubahan perilaku.
+**1.2:** `@namespace` unified to `https://github.com/ardieperdana`; no
+behavior change.
 
-**1.1:** domainnya ternyata rotasi. Link `t.co/ITZFt5Jgnz` mendarat di
-**`cdn2.acezimg.com`** (bukan `aaceimg.com`), isi skripnya sama: listener
-`timeupdate` → `location.href` ke `boodka.org/4/...` di detik 8 dan 40, lalu
-dari sana popunder ke `cardiaccrystaleternity.com`. Karena itu `hosts` sekarang
-memakai domain induk (`aaceimg.com`, `acezimg.com`) + `@match` apex & wildcard,
-jadi semua subdomain (`cdn`, `cdn2`, dst.) otomatis ikut.
+**1.1:** the domains turned out to rotate. The link `t.co/ITZFt5Jgnz` landed on
+**`cdn2.acezimg.com`** (not `aaceimg.com`), with the same script content: a
+`timeupdate` listener → `location.href` to `boodka.org/4/...` at seconds 8 and
+40, then a popunder to `cardiaccrystaleternity.com` from there. That is why
+`hosts` now uses the parent domains (`aaceimg.com`, `acezimg.com`) + apex and
+wildcard `@match`, so every subdomain (`cdn`, `cdn2`, etc.) is covered
+automatically.
 
-- **Penjaga utama: Navigation API.** `window.location` tidak bisa
-  di-`defineProperty` (propertinya *unforgeable*), jadi redirect ditahan lewat
-  event `navigate` + `preventDefault()` — berlaku untuk `location.href`,
-  `assign()`, `replace()`, submit form, dan redirect dari timer.
-- **Mute event media** (`timeupdate`/`ended`) di level
-  `HTMLMediaElement.prototype`, termasuk jalur `video.ontimeupdate = ...`.
-  Ini yang mematikan pemicu "detik ke-8 pindah ke Shopee".
-- **`window.open` diganti stub** (Proxy no-op), jadi popunder tidak membuka
-  tab baru dan `window.open(...).focus()` tidak bikin error.
-- **Lapisan cadangan:** `<meta http-equiv="refresh">` ke luar dihapus, submit
-  form ke origin lain dibatalkan.
-- Hanya luar-origin yang diblokir; navigasi di dalam situs (mis. reload
-  challenge `hcdn`, ganti `?param`) tetap jalan. Tombol Back/Forward tidak
-  diganggu.
-- `@match` per situs, config di array `SITES`. Tidak ada `setInterval` dan
-  tidak menghapus `<script>` halaman seperti versi lama.
+- **Main guard: Navigation API.** `window.location` cannot be
+  `defineProperty`-ed (its properties are *unforgeable*), so redirects are
+  stopped through the `navigate` event + `preventDefault()` — this covers
+  `location.href`, `assign()`, `replace()`, form submits, and timer redirects.
+- **Media event muting** (`timeupdate`/`ended`) at the
+  `HTMLMediaElement.prototype` level, including the
+  `video.ontimeupdate = ...` path. This kills the "jump to Shopee at second 8"
+  trigger.
+- **`window.open` replaced with a stub** (no-op Proxy), so popunders do not
+  open new tabs and `window.open(...).focus()` does not throw.
+- **Backup layers:** outbound `<meta http-equiv="refresh">` is removed, and
+  cross-origin form submits are cancelled.
+- Only cross-origin is blocked; in-site navigation (e.g. the `hcdn` challenge
+  reload, changing `?param`) still works. Back/Forward is not touched.
+- Per-site `@match`, config in the `SITES` array. No `setInterval`, and no
+  removing the page's `<script>` tags like the old version did.
 
-Diuji di Chromium dengan link asli `t.co/ITZFt5Jgnz`: video jalan sampai
-detik 15+ tanpa redirect, tab tetap 1. Dites juga dengan
-`muteMediaEvents: []` (mute dimatikan) — redirect tetap ditahan Navigation API.
+Tested in Chromium against the real `t.co/ITZFt5Jgnz` link: the video plays to
+second 15+ without redirecting, and the tab count stays 1. Also tested with
+`muteMediaEvents: []` (muting off) — the redirect is still stopped by the
+Navigation API.
 
-**Catatan jujur:** Navigation API baru ada di Chromium. Di Firefox/Safari
-redirect lewat `location.href` masih bisa lolos; yang menahan di sana cuma
-mute event media + `window.open` (cukup untuk pola aaceimg, belum tentu untuk
-situs lain). Kalau nanti ketemu situs yang lolos, tambahkan aturan
-`sites[].block` (path iklan) atau laporkan pola redirect-nya.
+**Honest note:** the Navigation API is Chromium-only. In Firefox/Safari a
+redirect via `location.href` can still slip through; the only protection there
+is media event muting + `window.open` (enough for the aaceimg pattern, not
+necessarily for other sites). If you find a site that gets through, add a
+`sites[].block` rule (ad path) or report the redirect pattern.
 
-Cara menambah situs baru (tanpa bongkar kode):
+How to add a new site (without touching the code):
 
 ```js
 // 1) header
-// @match        *://cdn.situsbaru.com/*
+// @match        *://cdn.newsite.com/*
 
-// 2) di SITES
-{ id: 'situsbaru', hosts: ['situsbaru.com'] },   // domain induk = semua subdomain ikut
+// 2) in SITES
+{ id: 'newsite', hosts: ['newsite.com'] },   // parent domain = all subdomains
 
-// 3) naikkan @version
+// 3) bump @version
 ```
 
-Kalau situsnya punya progress bar berbasis JS dan mute `timeupdate` bikin
-rusak, isi `muteMediaEvents: []` — redirect tetap ditahan Navigation API.
+If the site has a JS progress bar and muting `timeupdate` breaks it, set
+`muteMediaEvents: []` — redirects are still stopped by the Navigation API.
 
-## Setup Firebase (satu project untuk semua)
+## Firebase setup (one project for everything)
 
-Semua tool memakai **satu** Firebase project, dipisah per path:
+Every tool uses **one** Firebase project, split by path:
 
-| Path | Dipakai oleh | Isi |
+| Path | Used by | Contents |
 |---|---|---|
-| `notes/` | notes web app (`/var/www/html/apps/notes`) | catatan manual (`type: manual_note`) |
-| `videos/` | `universalvideojump` + notes web app (tab Video) | link video (`type: tampermonkey_video`) |
-| `blockedDomains/` | `twitterdomainguard` | daftar domain yang diblokir |
+| `notes/` | notes web app (`/var/www/html/apps/notes`) | manual notes (`type: manual_note`) |
+| `videos/` | `universalvideojump` + notes web app (Video tab) | video links (`type: tampermonkey_video`) |
+| `blockedDomains/` | `twitterdomainguard` | blocked domain list |
 
-Catatan: `test-36da0` adalah **project ID** Firebase — permanen, tidak bisa
-di-rename. Yang bisa diganti bebas adalah nama **path** di atas (`notes/`,
-`videos/`, `blockedDomains/`), karena itu cuma key di dalam database.
+Note: `test-36da0` is a Firebase **project ID** — permanent, it cannot be
+renamed. What can be changed freely are the **path** names above (`notes/`,
+`videos/`, `blockedDomains/`), because those are just keys inside the database.
 
-Langkah:
+Steps:
 
-1. Buat project baru (mis. `day-tools`) → aktifkan **Realtime Database**
-   (region `asia-southeast1`) → simpan URL-nya:
+1. Create a new project (e.g. `day-tools`) → enable **Realtime Database**
+   (region `asia-southeast1`) → save its URL:
    `https://<project>-default-rtdb.asia-southeast1.firebasedatabase.app`
 2. **Authentication → Sign-in method → Anonymous → Enable.**
 3. **Project settings → General → Your apps → Add app → Web (`</>`)** →
-   dari snippet `firebaseConfig` ambil `apiKey` (`AIza...`).
-   *Web API key hanya muncul kalau ada app terdaftar.*
-4. **Realtime Database → Rules** → tempel isi `firebase-rules.json` → Publish.
-5. Isi `FIREBASE.apiKey` + `FIREBASE.dbUrl` di:
+   take the `apiKey` (`AIza...`) from the `firebaseConfig` snippet.
+   *The Web API key only appears when an app is registered.*
+4. **Realtime Database → Rules** → paste the contents of
+   `z_firebase-rules.json` → Publish.
+5. Fill `FIREBASE.apiKey` + `FIREBASE.dbUrl` in:
    - `twitterdomainguard.user.js`
    - `universalvideojump.user.js`
-   - `app.js` di notes web app (+ muat `firebase-auth.js` dan
-     `signInAnonymously()` sebelum baca DB)
+   - `app.js` in the notes web app (+ load `firebase-auth.js` and
+     `signInAnonymously()` before reading the DB)
 
-   **Status repo ini: sudah terisi** untuk project `test-36da0`
-   (`https://test-36da0.firebaseio.com`). Project ID Firebase tidak bisa
-   di-rename, jadi nama itu permanen — ganti nama project berarti bikin
-   project baru dan migrasi ulang.
+   **Status of this repo: already filled** for project `test-36da0`
+   (`https://test-36da0.firebaseio.com`). A Firebase project ID cannot be
+   renamed, so that name is permanent — renaming the project means creating a
+   new project and migrating again.
 
-6. Naikkan `@version` kedua script → install ulang di Tampermonkey.
+6. Bump `@version` of both scripts → reinstall in Tampermonkey.
 
-> API key Firebase **bukan rahasia** (memang dirancang ikut di kode client).
-> Yang menjaga data adalah Rules. Tapi karena script ini publik, siapa pun
-> yang memasangnya bisa anonymous-auth dan menulis ke path yang diizinkan.
-> Kalau itu mengganggu, pakai mode lokal (kosongkan `apiKey`).
+> The Firebase API key is **not a secret** (it is designed to ship in client
+> code). The Rules protect the data. But because this script is public, anyone
+> who installs it can anonymous-auth and write to the allowed paths. If that
+> bothers you, use local mode (leave `apiKey` empty).
 
-Kalau tidak mau cloud sama sekali: biarkan `apiKey`/`dbUrl` kosong. Kedua
-script jalan 100% lokal, dan daftar domain bisa dimasukkan lewat tombol
-**⬆ Paste list**.
+If you do not want the cloud at all: leave `apiKey`/`dbUrl` empty. Both scripts
+run 100% locally, and the domain list can be imported via the
+**⬆ Paste list** button.
 
-**Catatan jujur:** karena userscript ini publik, API key juga ikut publik.
-Dengan anonymous auth, siapa pun yang memakai script ini *tetap* bisa menulis
-ke path yang diizinkan (dengan format tervalidasi + batas panjang). Yang
-tertutup: akses tanpa auth, scraping bebas, dan penulisan sampah tanpa auth.
-Privasi total hanya didapat kalau rules dikunci `false` dan semua data lokal.
+**Honest note:** because this userscript is public, the API key is public too.
+With anonymous auth, anyone using this script can *still* write to the allowed
+paths (with validated format + length limits). What is closed off: access
+without auth, free scraping, and junk writes without auth. Total privacy is
+only achieved when the rules are locked to `false` and all data is local.
 
-## Migrasi dari project lama
+## Migration from the old project
 
-Backup & alat migrasi ada di `~/backups/firebase/` (tidak ikut repo):
+Backups & migration tools live in `~/backups/firebase/` (not part of the repo):
 
 ```bash
 cd ~/backups/firebase
 
-# 1. cek dulu apa yang akan diunggah (tidak menulis apa pun)
+# 1. preview what will be uploaded (writes nothing)
 node migrate.mjs --api-key "AIza..." \
   --db-url "https://xxx-default-rtdb.asia-southeast1.firebasedatabase.app" --dry-run
 
-# 2. jalankan sungguhan
+# 2. do it for real
 node migrate.mjs --api-key "AIza..." \
   --db-url "https://xxx-default-rtdb.asia-southeast1.firebasedatabase.app"
 ```
 
-Sumber data:
+Data sources:
 
-- `notes-test-36da0-*.json` — hasil backup 36 note dari `test-36da0`
-  (15 `tampermonkey_video`, 9 `manual_note`, 12 tanpa `type`).
-- `blockedDomains-export.json` — tidak dipakai; daftar domain dimulai dari
-  kosong dan terkumpul sendiri lewat jebakan di X.
+- `notes-test-36da0-*.json` — backup of 36 notes from `test-36da0`
+  (15 `tampermonkey_video`, 9 `manual_note`, 12 without `type`).
+- `blockedDomains-export.json` — unused; the domain list starts empty and
+  builds itself through the trap on X.
 
-Script migrasi idempoten: note dicek berdasarkan `timestamp|content` supaya
-tidak dobel kalau dijalankan dua kali.
+The migration script is idempotent: notes are checked by `timestamp|content`
+so running it twice does not duplicate anything.
 
-## Pemisahan `notes/` → `videos/`
+## `notes/` → `videos/` split
 
-Awalnya catatan manual dan link video menumpuk di satu node `notes/`, dibedakan
-hanya oleh field `type`. Sekarang dipisah jadi dua path, dan migrasinya
-dilakukan oleh `db-split.mjs`:
+Manual notes and video links used to pile up in one `notes/` node, separated
+only by a `type` field. They are now split into two paths, and the migration is
+done by `db-split.mjs`:
 
 ```bash
 cd ~/backups/firebase
-node db-split.mjs --dry-run   # lihat rencana
-node db-split.mjs             # jalankan
+node db-split.mjs --dry-run   # see the plan
+node db-split.mjs             # run it
 ```
 
-Cara kerjanya: backup seluruh `notes/` dulu, lalu untuk tiap entri
-`type: tampermonkey_video` → `PUT videos/<key yang sama>` → verifikasi →
-baru `DELETE notes/<key>`. Kalau `videos/` belum diizinkan rules, script
-berhenti **tanpa** menghapus apa pun.
+How it works: back up all of `notes/` first, then for every entry with
+`type: tampermonkey_video` → `PUT videos/<same key>` → verify → only then
+`DELETE notes/<key>`. If `videos/` is not allowed by the rules, the script
+stops **without** deleting anything.
 
-## Catatan project lama
+## Old project notes
 
-Project `shitlink-517a6` (dipakai `twitterdomainguard` versi lama) sudah
-tidak dipakai — rules-nya 401, dan `@connect` script sudah dipindah ke
-`test-36da0.firebaseio.com`. Project itu bebas dihapus dari Firebase Console
-tanpa memengaruhi apa pun di repo ini.
+The `shitlink-517a6` project (used by the old version of
+`twitterdomainguard`) is no longer in use — its rules return 401, and the
+script's `@connect` has moved to `test-36da0.firebaseio.com`. That project can
+be deleted from the Firebase Console without affecting anything in this repo.
 
 ## Install
 
@@ -300,4 +315,4 @@ tanpa memengaruhi apa pun di repo ini.
 cd ~/userscripts && python3 -m http.server 8899 --bind 127.0.0.1
 ```
 
-Buka `http://127.0.0.1:8899/` di browser, klik file, tekan **Install**.
+Open `http://127.0.0.1:8899/` in a browser, click a file, press **Install**.
