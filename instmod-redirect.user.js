@@ -1,5 +1,5 @@
 // ==UserScript==
-// @name         Redirect InstMod to InstaMod.app
+// @name         #day Redirect InstMod to InstaMod.app
 // @namespace    http://tampermonkey.net/
 // @version      1.1
 // @description  Secara otomatis mengalihkan domain instmod.com (+ subdomain) ke instamod.app
