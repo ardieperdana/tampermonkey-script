@@ -11,6 +11,7 @@ auto-update dari sini (asalkan `@version` dinaikkan setiap ada perubahan).
 | `4play.to-quick.user.js` | 8.0 | Auto-komentar + anti-adblock untuk 4play.to |
 | `heavenlydistrict-quick.user.js` | 6.0 | Auto-komentar + auto-like + anti-adblock |
 | `instmod-redirect.user.js` | 1.1 | Redirect `instmod.com` → `instamod.app` |
+| `redirectguard.user.js` | 1.0 | Blokir redirect iklan + popunder di player video (`cdn.aaceimg.com` dkk) |
 | `subautoextract.user.js` | 1.4 | Ekstrak subtitle dari Subsource/SubDL tanpa ZIP |
 | `twitterdomainguard.user.js` | 4.4 | Blokir domain "gocek" dari X/Twitter |
 | `universalvideojump.user.js` | 9.3 | Tombol lompat video −30/−5/+5/+30 detik |
@@ -101,6 +102,49 @@ auto-update dari sini (asalkan `@version` dinaikkan setiap ada perubahan).
   Sebelumnya dua jenis data itu nyampur di satu node `notes/` dan web app
   harus menebak dari field `type`.
 - Mode tombol (−5/+5, semua, dll) sekarang tersimpan antar reload.
+
+### `redirectguard` → 1.0 (baru)
+
+Pengganti `aceimg no-redirect` yang tadinya cuma untuk satu situs. Sekarang
+satu script untuk semua player sejenis.
+
+- **Penjaga utama: Navigation API.** `window.location` tidak bisa
+  di-`defineProperty` (propertinya *unforgeable*), jadi redirect ditahan lewat
+  event `navigate` + `preventDefault()` — berlaku untuk `location.href`,
+  `assign()`, `replace()`, submit form, dan redirect dari timer.
+- **Mute event media** (`timeupdate`/`ended`) di level
+  `HTMLMediaElement.prototype`, termasuk jalur `video.ontimeupdate = ...`.
+  Ini yang mematikan pemicu "detik ke-8 pindah ke Shopee".
+- **`window.open` diganti stub** (Proxy no-op), jadi popunder tidak membuka
+  tab baru dan `window.open(...).focus()` tidak bikin error.
+- **Lapisan cadangan:** `<meta http-equiv="refresh">` ke luar dihapus, submit
+  form ke origin lain dibatalkan.
+- Hanya luar-origin yang diblokir; navigasi di dalam situs (mis. reload
+  challenge `hcdn`, ganti `?param`) tetap jalan. Tombol Back/Forward tidak
+  diganggu.
+- `@match` per situs, config di array `SITES`. Tidak ada `setInterval` dan
+  tidak menghapus `<script>` halaman seperti versi lama.
+
+**Catatan jujur:** Navigation API baru ada di Chromium. Di Firefox/Safari
+redirect lewat `location.href` masih bisa lolos; yang menahan di sana cuma
+mute event media + `window.open` (cukup untuk pola aaceimg, belum tentu untuk
+situs lain). Kalau nanti ketemu situs yang lolos, tambahkan aturan
+`sites[].block` (path iklan) atau laporkan pola redirect-nya.
+
+Cara menambah situs baru (tanpa bongkar kode):
+
+```js
+// 1) header
+// @match        *://cdn.situsbaru.com/*
+
+// 2) di SITES
+{ id: 'situsbaru', hosts: ['cdn.situsbaru.com'] },
+
+// 3) naikkan @version
+```
+
+Kalau situsnya punya progress bar berbasis JS dan mute `timeupdate` bikin
+rusak, isi `muteMediaEvents: []` — redirect tetap ditahan Navigation API.
 
 ## Setup Firebase (satu project untuk semua)
 
