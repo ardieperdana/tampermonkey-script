@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         #day Sub Auto Extract
 // @namespace    https://github.com/day
-// @version      1.3
+// @version      1.4
 // @icon         https://cdn-icons-png.flaticon.com/512/2876/2876107.png
 // @updateURL    https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/subautoextract.user.js
 // @downloadURL  https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/subautoextract.user.js
@@ -10,6 +10,9 @@
 // @match        https://subsource.net/subtitle/*
 // @match        https://subdl.com/*
 // @grant        GM_download
+// @grant        GM_xmlhttpRequest
+// @connect      api.subsource.net
+// @connect      dl.subdl.com
 // @connect      unpkg.com
 // @require      https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js
 // ==/UserScript==
@@ -93,9 +96,39 @@
         return base.replace(/[\x00-\x1f<>:"/\\|?*]/g, '_').slice(0, 180) || 'subtitle';
     }
 
+    function anchorDownload(url, filename) {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+    }
+
     function downloadBlob(blob, filename) {
         return new Promise((resolve) => {
             const url = URL.createObjectURL(blob);
+
+            let settled = false;
+            const done = (ok) => {
+                if (settled) return;
+                settled = true;
+                resolve(ok);
+            };
+
+            // anchor biasa — dipakai sebagai fallback, dan di Firefox
+            // GM_download sering menolak blob: URL dari content script.
+            const viaAnchor = () => {
+                try {
+                    anchorDownload(url, filename);
+                    done(true);
+                } catch (e) {
+                    log('anchor gagal', e);
+                    done(false);
+                }
+                setTimeout(() => URL.revokeObjectURL(url), 5000);
+            };
 
             // GM_download pakai chrome.downloads -> tidak kena blok
             // "automatic multiple downloads" di Chromium.
@@ -105,9 +138,9 @@
                         url,
                         name: filename,
                         saveAs: false,
-                        onload: () => { URL.revokeObjectURL(url); resolve(true); },
-                        onerror: () => { URL.revokeObjectURL(url); resolve(false); },
-                        ontimeout: () => { URL.revokeObjectURL(url); resolve(false); }
+                        onload: () => { URL.revokeObjectURL(url); done(true); },
+                        onerror: () => { log('GM_download error, fallback anchor'); viaAnchor(); },
+                        ontimeout: () => { log('GM_download timeout, fallback anchor'); viaAnchor(); }
                     });
                     return;
                 } catch (e) {
@@ -115,20 +148,62 @@
                 }
             }
 
-            // Fallback: anchor biasa
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = filename;
-            a.style.display = 'none';
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 5000);
-            resolve(true);
+            viaAnchor();
         });
     }
 
     const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+    /* -------------------------------------------------------
+       Ambil ZIP subtitle.
+
+       fetch() dulu (paling cepat, cookie ikut). Tapi tombolnya
+       menunjuk ke origin LAIN (subsource.net -> api.subsource.net,
+       subdl.com -> dl.subdl.com), jadi kalau server tidak mengirim
+       header CORS, fetch akan gagal total. Kalau itu terjadi,
+       ulangi lewat GM_xmlhttpRequest yang tidak kena CORS.
+       ------------------------------------------------------- */
+
+    async function fetchBlob(url, needCookies) {
+        try {
+            const res = await fetch(url, {
+                // same-origin lebih tepat daripada "omit"; "include" hanya
+                // diperlukan untuk Subsource yang butuh cookie sesi.
+                credentials: needCookies ? 'include' : 'same-origin',
+                redirect: 'follow'
+            });
+
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+
+            const blob = await res.blob();
+            if (!blob || blob.size < 100) throw new Error('respons kosong');
+
+            return blob;
+
+        } catch (err) {
+            log('fetch gagal (' + (err && err.message) + ') — coba GM_xmlhttpRequest');
+
+            if (typeof GM_xmlhttpRequest !== 'function') throw err;
+
+            return new Promise((resolve, reject) => {
+                GM_xmlhttpRequest({
+                    method: 'GET',
+                    url,
+                    responseType: 'arraybuffer',
+                    timeout: 30000,
+                    onload: (r) => {
+                        if (r.status !== 200 || !r.response) {
+                            reject(new Error('HTTP ' + r.status));
+                            return;
+                        }
+                        resolve(new Blob([r.response]));
+                    },
+                    onerror: () => reject(new Error('koneksi gagal')),
+                    ontimeout: () => reject(new Error('timeout'))
+                });
+            });
+        }
+    }
 
     /* =======================================================
        MAIN HANDLER
@@ -159,16 +234,7 @@
 
             await ensureJSZip();
 
-            const res = await fetch(button.href, {
-                // same-origin lebih tepat daripada "omit"; "include" hanya
-                // diperlukan untuk Subsource yang butuh cookie sesi.
-                credentials: isSubsource ? 'include' : 'same-origin',
-                redirect: 'follow'
-            });
-
-            if (!res.ok) throw new Error('HTTP ' + res.status);
-
-            const blob = await res.blob();
+            const blob = await fetchBlob(button.href, isSubsource);
 
             log('Blob', blob.type, blob.size);
 

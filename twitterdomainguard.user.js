@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         #day Twitter Anti ads Firebase
 // @namespace    twitterFirebaseGuard
-// @version      4.3
+// @version      4.4
 // @icon         https://x.com/favicon.ico
 // @updateURL    https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/twitterdomainguard.user.js
 // @downloadURL  https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/twitterdomainguard.user.js
@@ -25,7 +25,7 @@
 // @grant        GM_xmlhttpRequest
 // @grant        GM_setValue
 // @grant        GM_getValue
-// @connect      shitlink-517a6-default-rtdb.asia-southeast1.firebasedatabase.app
+// @connect      test-36da0.firebaseio.com
 // @connect      identitytoolkit.googleapis.com
 // @run-at       document-end
 // ==/UserScript==

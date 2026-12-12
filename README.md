@@ -11,8 +11,8 @@ auto-update dari sini (asalkan `@version` dinaikkan setiap ada perubahan).
 | `4play.to-quick.user.js` | 8.0 | Auto-komentar + anti-adblock untuk 4play.to |
 | `heavenlydistrict-quick.user.js` | 6.0 | Auto-komentar + auto-like + anti-adblock |
 | `instmod-redirect.user.js` | 1.1 | Redirect `instmod.com` → `instamod.app` |
-| `subautoextract.user.js` | 1.3 | Ekstrak subtitle dari Subsource/SubDL tanpa ZIP |
-| `twitterdomainguard.user.js` | 4.3 | Blokir domain "gocek" dari X/Twitter |
+| `subautoextract.user.js` | 1.4 | Ekstrak subtitle dari Subsource/SubDL tanpa ZIP |
+| `twitterdomainguard.user.js` | 4.4 | Blokir domain "gocek" dari X/Twitter |
 | `universalvideojump.user.js` | 9.2 | Tombol lompat video −30/−5/+5/+30 detik |
 | `yt-ytmusic-premium.user.js` | 3.1 | Logo premium di YouTube & YouTube Music |
 
@@ -32,10 +32,15 @@ auto-update dari sini (asalkan `@version` dinaikkan setiap ada perubahan).
   `yt-navigate-finish` + MutationObserver + retry, jadi tidak gagal kalau
   elemen `<ytmusic-logo>` belum ada saat load.
 
-### `subautoextract` → 1.3
+### `subautoextract` → 1.4
 - Download pakai `GM_download` (chrome.downloads) → tidak lagi kena blok
   "automatic multiple downloads" saat ada >1 subtitle.
-- Fallback otomatis ke anchor kalau `GM_download` gagal.
+- Fallback berlapis: `GM_download` gagal → anchor. Di Firefox `GM_download`
+  sering menolak `blob:` URL dari content script, jadi fallback ini penting.
+- Ambil ZIP: `fetch()` dulu; kalau CORS menolak (subsource.net →
+  api.subsource.net, subdl.com → dl.subdl.com beda origin), ulang lewat
+  `GM_xmlhttpRequest` (`@connect api.subsource.net`, `@connect dl.subdl.com`).
+  Sebelumnya fetch CORS-only → seluruh fitur bisa mati tanpa fallback.
 - JSZip: kalau `@require` cdnjs gagal, ambil cadangan dari unpkg.
 - MutationObserver di-throttle (250 ms), tidak lagi jalan tiap mutasi DOM.
 - `alert()` diganti toast (tidak memblok UI).
@@ -59,7 +64,7 @@ auto-update dari sini (asalkan `@version` dinaikkan setiap ada perubahan).
 - `sleep()` diganti `waitForAny()`.
 - **Auto-komentar & auto-like tetap dipertahankan** sesuai permintaan.
 
-### `twitterdomainguard` → 4.3
+### `twitterdomainguard` → 4.4
 - **Firebase tidak lagi terbuka.** Ada dua mode:
   - `CFG.apiKey` kosong → penyimpanan **lokal** (`GM_setValue`). Tidak ada
     data keluar, tidak ada yang bisa membaca daftar kamu.
@@ -77,6 +82,9 @@ auto-update dari sini (asalkan `@version` dinaikkan setiap ada perubahan).
   dipisah koma/baris baru, JSON export Firebase, maupun shallow export.
   Ini yang dipakai kalau database sudah dikunci (atau tidak mau cloud sama
   sekali).
+- `@connect` diperbaiki ke `test-36da0.firebaseio.com`. Sebelumnya masih
+  `shitlink-517a6-...` (sisa project lama) → `GM_xmlhttpRequest` ke database
+  baru akan diblokir Tampermonkey karena domain tidak ada di `@connect`.
 
 ### `universalvideojump` → 9.2
 - **Loop hanya hidup kalau ada video.** Dulu `setInterval(800)` jalan terus
