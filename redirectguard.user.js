@@ -1,12 +1,15 @@
 // ==UserScript==
 // @name         #day Redirect Guard (Video Player)
 // @namespace    https://github.com/day
-// @version      1.0
-// @description  Blokir redirect iklan + popunder di player video (cdn.aaceimg.com dan situs sejenis). Tambah situs baru cukup 1 baris @match + 1 entri SITES.
+// @version      1.1
+// @description  Blokir redirect iklan + popunder di player video (aaceimg/acezimg dan situs sejenis). Tambah situs baru cukup 1 baris @match + 1 entri SITES.
 // @author       day
 // @updateURL    https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/redirectguard.user.js
 // @downloadURL  https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/redirectguard.user.js
-// @match        *://cdn.aaceimg.com/*
+// @match        *://aaceimg.com/*
+// @match        *://*.aaceimg.com/*
+// @match        *://acezimg.com/*
+// @match        *://*.acezimg.com/*
 // @run-at       document-start
 // @grant        none
 // ==/UserScript==
@@ -51,8 +54,16 @@
     const SITES = [
         {
             id: 'aaceimg',
-            hosts: ['cdn.aaceimg.com'],
-            // Player aaceimg memakai timeupdate untuk redirect Shopee di detik 8 & 40.
+            // Semua subdomain ikut (cdn, cdn2, ...).
+            hosts: ['aaceimg.com'],
+            // Player aaceimg memakai timeupdate untuk redirect iklan di detik 8 & 40.
+            muteMediaEvents: ['timeupdate', 'ended'],
+        },
+        {
+            id: 'acezimg',
+            // Domain "kembaran" aaceimg; player + skrip redirect-nya sama.
+            // cdn2.acezimg.com -> timeupdate -> boodka.org -> popunder.
+            hosts: ['acezimg.com'],
             muteMediaEvents: ['timeupdate', 'ended'],
         },
     ];

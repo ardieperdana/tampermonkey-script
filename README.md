@@ -11,7 +11,7 @@ auto-update dari sini (asalkan `@version` dinaikkan setiap ada perubahan).
 | `4play.to-quick.user.js` | 8.0 | Auto-komentar + anti-adblock untuk 4play.to |
 | `heavenlydistrict-quick.user.js` | 6.0 | Auto-komentar + auto-like + anti-adblock |
 | `instmod-redirect.user.js` | 1.1 | Redirect `instmod.com` → `instamod.app` |
-| `redirectguard.user.js` | 1.0 | Blokir redirect iklan + popunder di player video (`cdn.aaceimg.com` dkk) |
+| `redirectguard.user.js` | 1.1 | Blokir redirect iklan + popunder di player video (`aaceimg`/`acezimg` dkk) |
 | `subautoextract.user.js` | 1.4 | Ekstrak subtitle dari Subsource/SubDL tanpa ZIP |
 | `twitterdomainguard.user.js` | 4.4 | Blokir domain "gocek" dari X/Twitter |
 | `universalvideojump.user.js` | 9.3 | Tombol lompat video −30/−5/+5/+30 detik |
@@ -103,10 +103,17 @@ auto-update dari sini (asalkan `@version` dinaikkan setiap ada perubahan).
   harus menebak dari field `type`.
 - Mode tombol (−5/+5, semua, dll) sekarang tersimpan antar reload.
 
-### `redirectguard` → 1.0 (baru)
+### `redirectguard` → 1.1 (baru)
 
 Pengganti `aceimg no-redirect` yang tadinya cuma untuk satu situs. Sekarang
 satu script untuk semua player sejenis.
+
+**1.1:** domainnya ternyata rotasi. Link `t.co/ITZFt5Jgnz` mendarat di
+**`cdn2.acezimg.com`** (bukan `aaceimg.com`), isi skripnya sama: listener
+`timeupdate` → `location.href` ke `boodka.org/4/...` di detik 8 dan 40, lalu
+dari sana popunder ke `cardiaccrystaleternity.com`. Karena itu `hosts` sekarang
+memakai domain induk (`aaceimg.com`, `acezimg.com`) + `@match` apex & wildcard,
+jadi semua subdomain (`cdn`, `cdn2`, dst.) otomatis ikut.
 
 - **Penjaga utama: Navigation API.** `window.location` tidak bisa
   di-`defineProperty` (propertinya *unforgeable*), jadi redirect ditahan lewat
@@ -125,6 +132,10 @@ satu script untuk semua player sejenis.
 - `@match` per situs, config di array `SITES`. Tidak ada `setInterval` dan
   tidak menghapus `<script>` halaman seperti versi lama.
 
+Diuji di Chromium dengan link asli `t.co/ITZFt5Jgnz`: video jalan sampai
+detik 15+ tanpa redirect, tab tetap 1. Dites juga dengan
+`muteMediaEvents: []` (mute dimatikan) — redirect tetap ditahan Navigation API.
+
 **Catatan jujur:** Navigation API baru ada di Chromium. Di Firefox/Safari
 redirect lewat `location.href` masih bisa lolos; yang menahan di sana cuma
 mute event media + `window.open` (cukup untuk pola aaceimg, belum tentu untuk
@@ -138,7 +149,7 @@ Cara menambah situs baru (tanpa bongkar kode):
 // @match        *://cdn.situsbaru.com/*
 
 // 2) di SITES
-{ id: 'situsbaru', hosts: ['cdn.situsbaru.com'] },
+{ id: 'situsbaru', hosts: ['situsbaru.com'] },   // domain induk = semua subdomain ikut
 
 // 3) naikkan @version
 ```
