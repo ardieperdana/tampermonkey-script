@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         #day Sub Auto Extract
-// @namespace    https://github.com/day
-// @version      1.4
+// @namespace    https://github.com/ardieperdana
+// @version      1.5
 // @icon         https://cdn-icons-png.flaticon.com/512/2876/2876107.png
 // @updateURL    https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/subautoextract.user.js
 // @downloadURL  https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/subautoextract.user.js

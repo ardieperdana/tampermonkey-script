@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         #day Redirect Guard (Video Player)
-// @namespace    https://github.com/day
-// @version      1.1
+// @namespace    https://github.com/ardieperdana
+// @version      1.2
 // @description  Blokir redirect iklan + popunder di player video (aaceimg/acezimg dan situs sejenis). Tambah situs baru cukup 1 baris @match + 1 entri SITES.
 // @author       day
 // @updateURL    https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/redirectguard.user.js

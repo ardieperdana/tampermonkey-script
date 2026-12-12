@@ -3,6 +3,7 @@
 Kumpulan userscript pribadi. Semua script di repo ini punya `@updateURL` /
 `@downloadURL` yang menunjuk ke branch `main`, jadi Tampermonkey akan
 auto-update dari sini (asalkan `@version` dinaikkan setiap ada perubahan).
+Semua `@namespace` yang menunjuk GitHub memakai `https://github.com/ardieperdana`.
 
 ## Daftar script
 
@@ -11,11 +12,41 @@ auto-update dari sini (asalkan `@version` dinaikkan setiap ada perubahan).
 | `4play.to-quick.user.js` | 8.0 | Auto-komentar + anti-adblock untuk 4play.to |
 | `heavenlydistrict-quick.user.js` | 6.0 | Auto-komentar + auto-like + anti-adblock |
 | `instmod-redirect.user.js` | 1.1 | Redirect `instmod.com` → `instamod.app` |
-| `redirectguard.user.js` | 1.1 | Blokir redirect iklan + popunder di player video (`aaceimg`/`acezimg` dkk) |
-| `subautoextract.user.js` | 1.4 | Ekstrak subtitle dari Subsource/SubDL tanpa ZIP |
+| `redirectguard.user.js` | 1.2 | Blokir redirect iklan + popunder di player video (`aaceimg`/`acezimg` dkk) |
+| `subautoextract.user.js` | 1.5 | Ekstrak subtitle dari Subsource/SubDL tanpa ZIP |
 | `twitterdomainguard.user.js` | 4.4 | Blokir domain "gocek" dari X/Twitter |
 | `universalvideojump.user.js` | 9.3 | Tombol lompat video −30/−5/+5/+30 detik |
 | `yt-ytmusic-premium.user.js` | 3.1 | Logo premium di YouTube & YouTube Music |
+
+## Auto-update & notifikasi
+
+Tidak ada server push. Tampermonkey **mengecek sendiri** ke `@updateURL` secara
+berkala (default tiap **24 jam**, dari setting internal
+`scriptUpdateCheckPeriod = 86400000`) dan baru kasih notifikasi kalau `@version`
+di GitHub lebih tinggi dari yang terpasang.
+
+Syarat supaya device lain ikut dapat notifikasi:
+
+1. Script dipasang dari URL GitHub (bukan file lokal / copy-paste).
+   Kalau dipasang manual, `@updateURL` tetap tersimpan kok — cek di tab
+   **Settings** script, pastikan Update URL-nya `raw.githubusercontent.com/...`.
+2. **Settings → Update Interval** diset lebih cepat kalau mau cepat (mis. 1–6
+   jam). Nilai ini per-device.
+3. **Settings → Show update notification** aktif (default aktif).
+4. Jangan edit script langsung di dashboard — TM menandai "local
+   modifications" dan auto-update dimatikan untuk script itu.
+5. Versi di repo dinaikkan setiap commit (wajib — kalau `@version` sama, TM
+   menganggap tidak ada update).
+
+Cek manual (tidak perlu nunggu 24 jam):
+
+- ikon Tampermonkey → **Check for userscripts updates**, atau
+- Dashboard → klik script → **Trigger Update**, atau
+- buka URL `@downloadURL` mentah lalu Install/Reinstall.
+
+Catatan: ganti `@namespace` pada script yang sudah terpasang bisa membuat TM
+menawarkan update sebagai entri baru. Kalau setelah update ada dua entri
+dengan nama sama, hapus yang lama sekali saja.
 
 ## Perbaikan v8/v6/v1.x/v4/v9/v3.1
 
@@ -33,7 +64,8 @@ auto-update dari sini (asalkan `@version` dinaikkan setiap ada perubahan).
   `yt-navigate-finish` + MutationObserver + retry, jadi tidak gagal kalau
   elemen `<ytmusic-logo>` belum ada saat load.
 
-### `subautoextract` → 1.4
+### `subautoextract` → 1.5
+- `@namespace` diseragamkan ke `https://github.com/ardieperdana`.
 - Download pakai `GM_download` (chrome.downloads) → tidak lagi kena blok
   "automatic multiple downloads" saat ada >1 subtitle.
 - Fallback berlapis: `GM_download` gagal → anchor. Di Firefox `GM_download`
@@ -103,10 +135,13 @@ auto-update dari sini (asalkan `@version` dinaikkan setiap ada perubahan).
   harus menebak dari field `type`.
 - Mode tombol (−5/+5, semua, dll) sekarang tersimpan antar reload.
 
-### `redirectguard` → 1.1 (baru)
+### `redirectguard` → 1.2 (baru)
 
 Pengganti `aceimg no-redirect` yang tadinya cuma untuk satu situs. Sekarang
 satu script untuk semua player sejenis.
+
+**1.2:** `@namespace` diseragamkan ke `https://github.com/ardieperdana`;
+tidak ada perubahan perilaku.
 
 **1.1:** domainnya ternyata rotasi. Link `t.co/ITZFt5Jgnz` mendarat di
 **`cdn2.acezimg.com`** (bukan `aaceimg.com`), isi skripnya sama: listener
