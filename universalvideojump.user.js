@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         #day Universal Video Jump
 // @namespace    jump5s
-// @version      9.2
+// @version      9.3
 // @icon         https://images.icon-icons.com/1094/PNG/512/fastforward1_78486.png
 // @updateURL    https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/universalvideojump.user.js
 // @downloadURL  https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/universalvideojump.user.js
@@ -34,7 +34,7 @@
     const FIREBASE = {
         apiKey: 'AIzaSyBEsFzzLnEJdOQLqlFyE3yqIJD69WIs32k',
         dbUrl: 'https://test-36da0.firebaseio.com',
-        pathNotes: 'notes',
+        pathVideos: 'videos',
         pathBlockedDomains: 'blockedDomains'
     };
 
@@ -235,7 +235,7 @@
         const token = await getNotesToken();
         const r = await gmRequest({
             method: 'POST',
-            url: FIREBASE.dbUrl + '/' + FIREBASE.pathNotes + '.json?auth=' + encodeURIComponent(token),
+            url: FIREBASE.dbUrl + '/' + FIREBASE.pathVideos + '.json?auth=' + encodeURIComponent(token),
             data: JSON.stringify(payload),
             headers: { 'Content-Type': 'application/json' }
         });

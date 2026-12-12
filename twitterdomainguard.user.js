@@ -53,7 +53,7 @@
         apiKey: 'AIzaSyBEsFzzLnEJdOQLqlFyE3yqIJD69WIs32k',
         dbUrl: 'https://test-36da0.firebaseio.com',
         pathBlockedDomains: 'blockedDomains',
-        pathNotes: 'notes'
+        pathVideos: 'videos'   // dipakai universalvideojump (catatan: konstanta ini tidak dipakai di sini)
     };
 
     const CLOUD = !!(FIREBASE.apiKey && FIREBASE.dbUrl);

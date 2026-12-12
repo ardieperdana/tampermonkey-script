@@ -13,7 +13,7 @@ auto-update dari sini (asalkan `@version` dinaikkan setiap ada perubahan).
 | `instmod-redirect.user.js` | 1.1 | Redirect `instmod.com` → `instamod.app` |
 | `subautoextract.user.js` | 1.4 | Ekstrak subtitle dari Subsource/SubDL tanpa ZIP |
 | `twitterdomainguard.user.js` | 4.4 | Blokir domain "gocek" dari X/Twitter |
-| `universalvideojump.user.js` | 9.2 | Tombol lompat video −30/−5/+5/+30 detik |
+| `universalvideojump.user.js` | 9.3 | Tombol lompat video −30/−5/+5/+30 detik |
 | `yt-ytmusic-premium.user.js` | 3.1 | Logo premium di YouTube & YouTube Music |
 
 ## Perbaikan v8/v6/v1.x/v4/v9/v3.1
@@ -86,7 +86,7 @@ auto-update dari sini (asalkan `@version` dinaikkan setiap ada perubahan).
   `shitlink-517a6-...` (sisa project lama) → `GM_xmlhttpRequest` ke database
   baru akan diblokir Tampermonkey karena domain tidak ada di `@connect`.
 
-### `universalvideojump` → 9.2
+### `universalvideojump` → 9.3
 - **Loop hanya hidup kalau ada video.** Dulu `setInterval(800)` jalan terus
   di semua situs; sekarang dipicu oleh event `play`/`loadedmetadata` dan
   berhenti sendiri setelah 4 detik tanpa video.
@@ -97,9 +97,9 @@ auto-update dari sini (asalkan `@version` dinaikkan setiap ada perubahan).
   dikembalikan saat kontrol dilepas (tata letak situs tidak berubah).
 - Shortcut keyboard tidak membajak kalau `defaultPrevented` atau ada
   Ctrl/Alt/Meta.
-- Note: **default lokal** (`GM_setValue`), Firebase hanya kalau `NOTES.apiKey`
-  diisi. Database `test-36da0.firebaseio.com` yang lama bersifat publik —
-  jangan dipakai lagi untuk data pribadi.
+- Note disimpan ke **`videos/`**, terpisah dari catatan murni di `notes/`.
+  Sebelumnya dua jenis data itu nyampur di satu node `notes/` dan web app
+  harus menebak dari field `type`.
 - Mode tombol (−5/+5, semua, dll) sekarang tersimpan antar reload.
 
 ## Setup Firebase (satu project untuk semua)
@@ -108,8 +108,13 @@ Semua tool memakai **satu** Firebase project, dipisah per path:
 
 | Path | Dipakai oleh | Isi |
 |---|---|---|
-| `notes/` | notes web app (`/var/www/html/apps/notes`) + `universalvideojump` | catatan manual + link video |
+| `notes/` | notes web app (`/var/www/html/apps/notes`) | catatan manual (`type: manual_note`) |
+| `videos/` | `universalvideojump` + notes web app (tab Video) | link video (`type: tampermonkey_video`) |
 | `blockedDomains/` | `twitterdomainguard` | daftar domain yang diblokir |
+
+Catatan: `test-36da0` adalah **project ID** Firebase — permanen, tidak bisa
+di-rename. Yang bisa diganti bebas adalah nama **path** di atas (`notes/`,
+`videos/`, `blockedDomains/`), karena itu cuma key di dalam database.
 
 Langkah:
 
