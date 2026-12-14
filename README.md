@@ -15,7 +15,7 @@ The full Indonesian notes live in [`z_readme.md`](z_readme.md) (named with a
 | `4play.to-quick.user.js` | 8.0 | Auto-comment + anti-adblock for 4play.to |
 | `heavenlydistrict-quick.user.js` | 6.0 | Auto-comment + auto-like + anti-adblock |
 | `instmod-redirect.user.js` | 1.1 | Redirects `instmod.com` → `instamod.app` |
-| `redirectguard.user.js` | 1.2 | Blocks ad redirects + popunders on video players (`aaceimg`/`acezimg` etc.) |
+| `redirectguard.user.js` | 1.3 | Blocks ad redirects + popunders on video players (`aaceimg`/`acezimg` etc.) |
 | `subautoextract.user.js` | 1.5 | Extracts subtitles from Subsource/SubDL without ZIP |
 | `twitterdomainguard.user.js` | 4.4 | Blocks "gocek" domains from X/Twitter |
 | `universalvideojump.user.js` | 9.3 | Video jump buttons −30/−5/+5/+30 seconds |

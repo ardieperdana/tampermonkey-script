@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         #day Redirect Guard (Video Player)
 // @namespace    https://github.com/ardieperdana
-// @version      1.2
-// @description  Blokir redirect iklan + popunder di player video (aaceimg/acezimg dan situs sejenis). Tambah situs baru cukup 1 baris @match + 1 entri SITES.
+// @version      1.3
+// @description  Blokir redirect iklan + popunder di player video (aaceimg/acezimg dan situs sejenis). Tambah situs baru cukup 1 baris @match; entri SITES opsional.
 // @author       day
 // @updateURL    https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/redirectguard.user.js
 // @downloadURL  https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/redirectguard.user.js
@@ -10,6 +10,8 @@
 // @match        *://*.aaceimg.com/*
 // @match        *://acezimg.com/*
 // @match        *://*.acezimg.com/*
+// @match        *://slicedrive.my.id/*
+// @match        *://*.slicedrive.my.id/*
 // @run-at       document-start
 // @grant        none
 // ==/UserScript==
@@ -23,6 +25,11 @@
    2. Tambah satu entri di SITES di bawah, contoh:
         { id: 'situsbaru', hosts: ['cdn.situsbaru.com'] },
 
+      Entri ini OPSIONAL. Kalau @match sudah ada tapi tidak ada entri SITES,
+      script tetap jalan pakai config default (mute timeupdate+ended,
+      blokir semua origin lain). Entri SITES hanya perlu kalau situsnya
+      butuh pengecualian (allow) atau mute event yang berbeda.
+
    3. Naikkan @version (1.0 -> 1.1). Tampermonkey akan auto-update.
 
    YANG DIBLOKIR OTOMATIS (tanpa config tambahan)
@@ -30,6 +37,8 @@
      (lewat Navigation API; Chromium. Di Firefox yang belum punya
      Navigation API, yang menahan adalah mute event media + window.open)
    - window.open (popunder / tab baru)
+   - klik <a target="_blank"> / form target="_blank" ke luar origin
+     (popunder yang tidak lewat window.open)
    - listener timeupdate & ended pada <video>/<audio> (pemicu redirect
      ala aaceimg: "kalau currentTime >= 8, pindah ke Shopee")
    - <meta http-equiv="refresh"> yang mengarah ke luar
@@ -66,7 +75,21 @@
             hosts: ['acezimg.com'],
             muteMediaEvents: ['timeupdate', 'ended'],
         },
+        {
+            id: 'slicedrive',
+            // Entry ini hanya untuk dokumentasi; tanpa entri pun sudah tertangani
+            // karena @match ada (lihat DEFAULT_SITE di bawah).
+            hosts: ['slicedrive.my.id'],
+        },
     ];
+
+    // Dipakai kalau @match cocok tapi hostname tidak ada di SITES.
+    // Ini yang dulu bikin script mati total setelah cuma menambah @match.
+    const DEFAULT_SITE = {
+        id: 'default',
+        hosts: [],
+        muteMediaEvents: ['timeupdate', 'ended'],
+    };
 
     // true = log ke console tiap ada yang diblokir (buat debug situs baru)
     const DEBUG = false;
@@ -76,8 +99,9 @@
     const log = (...a) => { if (DEBUG) console.info('[#day redirect-guard]', ...a); };
 
     const host = location.hostname.toLowerCase();
-    const site = SITES.find((s) => (s.hosts || []).some((h) => host === h || host.endsWith('.' + h)));
-    if (!site) return;
+    // Jangan pernah `return` karena hostname tidak terdaftar: kalau @match
+    // sudah cocok, Tampermonkey menganggap kita memang harus aktif di sini.
+    const site = SITES.find((s) => (s.hosts || []).some((h) => host === h || host.endsWith('.' + h))) || DEFAULT_SITE;
 
     const MUTE = (site.muteMediaEvents || ['timeupdate', 'ended']).map((e) => String(e).toLowerCase());
     const toRe = (p) => (p instanceof RegExp ? p : new RegExp(p, 'i'));
@@ -128,6 +152,58 @@
         };
     } catch (e) {
         log('gagal menimpa window.open', e);
+    }
+
+    /* ------------- 1b. link / form target=_blank ke luar origin ------------- */
+
+    // Banyak popunder tidak memakai window.open, tapi membuat <a target="_blank">
+    // lalu memanggil .click() (atau memancing klik user). Itu jalur terpisah
+    // yang tidak tersentuh Navigation API (tab baru, bukan navigasi dokumen).
+    const isBlankTarget = (t) => {
+        const v = String(t || '').toLowerCase();
+        return v === '_blank' || v === '_new';
+    };
+
+    try {
+        document.addEventListener('click', (e) => {
+            // composedPath menembus shadow DOM; closest() dari target saja bisa meleset.
+            const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+            let anchor = null;
+            for (const n of path) {
+                if (n && n.tagName === 'A') { anchor = n; break; }
+                if (n === document) break;
+            }
+            if (!anchor) return;
+
+            // Cukup target=_blank / _new. (rel=noopener tanpa target tetap tab sama.)
+            const opensNewTab = isBlankTarget(anchor.getAttribute('target'));
+            if (!opensNewTab) return;
+
+            const href = anchor.getAttribute('href');
+            if (!href || isSafe(href)) return;
+
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            log('a[target=_blank] diblokir ->', href);
+        }, true);
+    } catch (e) {
+        log('gagal memasang guard link _blank', e);
+    }
+
+    try {
+        document.addEventListener('submit', (e) => {
+            const form = e.target;
+            if (!form || !form.getAttribute) return;
+            if (!isBlankTarget(form.getAttribute('target'))) return;
+            const action = form.getAttribute('action');
+            if (!action || isSafe(action)) return;
+
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            log('form[target=_blank] diblokir ->', action);
+        }, true);
+    } catch (e) {
+        log('gagal memasang guard form _blank', e);
     }
 
     /* -------------------- 2. guard navigasi (Navigation API) -------------------- */
@@ -199,6 +275,10 @@
             const form = e.target;
             const action = form && form.getAttribute && form.getAttribute('action');
             if (!action || isSafe(action)) return;
+
+            // Form target=_blank ke luar origin = popunder, bukan navigasi.
+            // Sudah ditangani penuh oleh guard 1b; di sini cukup navigasi biasa.
+            if (isBlankTarget(form.getAttribute('target'))) return;
 
             e.preventDefault();
             e.stopImmediatePropagation();
