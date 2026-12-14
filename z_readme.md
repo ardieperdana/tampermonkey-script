@@ -20,7 +20,7 @@ Semua `@namespace` yang menunjuk GitHub memakai `https://github.com/ardieperdana
 | `subautoextract.user.js` | 1.5 | Ekstrak subtitle dari Subsource/SubDL tanpa ZIP |
 | `twitterdomainguard.user.js` | 4.4 | Blokir domain "gocek" dari X/Twitter |
 | `universalvideojump.user.js` | 9.3 | Tombol lompat video −30/−5/+5/+30 detik |
-| `yt-ytmusic-premium.user.js` | 3.1 | Logo premium di YouTube & YouTube Music |
+| `yt-ytmusic-premium.user.js` | 3.2 | Logo premium di YouTube & YouTube Music |
 
 ## Auto-update & notifikasi
 
@@ -52,7 +52,16 @@ Catatan: ganti `@namespace` pada script yang sudah terpasang bisa membuat TM
 menawarkan update sebagai entri baru. Kalau setelah update ada dua entri
 dengan nama sama, hapus yang lama sekali saja.
 
-## Perbaikan v8/v6/v1.x/v4/v9/v3.1
+## Perbaikan v8/v6/v1.x/v4/v9/v3.x
+
+### `yt-ytmusic-premium` → 3.2
+- Perbaikan "logo numpuk" di YouTube: SVG logo asli ada **di dalam
+  `<ytd-logo>`**, bukan anak langsung `#logo`, jadi selector lama
+  (`#logo > svg`) tidak kena apa-apa dan logo asli 93×20 tetap tampil
+  menumpuk di atas logo premium 98×24. Selector sekarang menyasar
+  `ytd-logo svg/img` + `#logo-container svg/img` (sudah diverifikasi di
+  Chromium headless dengan DOM asli: logo asli `display: none`, hanya logo
+  premium yang tersisa).
 
 ### `instmod-redirect` → 1.1
 - `@match` sampah ke `raw.githubusercontent.com` dihapus.

@@ -19,7 +19,7 @@ The full Indonesian notes live in [`z_readme.md`](z_readme.md) (named with a
 | `subautoextract.user.js` | 1.5 | Extracts subtitles from Subsource/SubDL without ZIP |
 | `twitterdomainguard.user.js` | 4.4 | Blocks "gocek" domains from X/Twitter |
 | `universalvideojump.user.js` | 9.3 | Video jump buttons −30/−5/+5/+30 seconds |
-| `yt-ytmusic-premium.user.js` | 3.1 | Premium logo on YouTube & YouTube Music |
+| `yt-ytmusic-premium.user.js` | 3.2 | Premium logo on YouTube & YouTube Music |
 
 ## Auto-update & notifications
 
@@ -53,6 +53,15 @@ Tampermonkey offer the update as a new entry. If you end up with two entries
 with the same name after updating, just delete the old one once.
 
 ## Fix log v8/v6/v1.x/v4/v9/v3.x
+
+### `yt-ytmusic-premium` → 3.2
+- Fixed the "double/stacked logo" on YouTube: the real logo SVG lives **inside
+  `<ytd-logo>`**, not as a direct child of `#logo`, so the old selector
+  (`#logo > svg`) matched nothing and the original 93×20 logo still showed on
+  top of the 98×24 premium logo. Selectors now target
+  `ytd-logo svg/img` + `#logo-container svg/img` (verified in headless
+  Chromium against the live DOM: original logo `display: none`, only the
+  premium logo remains).
 
 ### `instmod-redirect` → 1.1
 - Removed the junk `@match` for `raw.githubusercontent.com`.

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         #day Youtube & YT Music Premium Logo
 // @namespace    ardieperdana
-// @version      3.1
+// @version      3.2
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=youtube.com
 // @updateURL    https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/yt-ytmusic-premium.user.js
 // @downloadURL  https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/yt-ytmusic-premium.user.js
@@ -40,11 +40,13 @@
         style.id = 'day-yt-premium-logo';
 
         style.textContent = `
-            /* Sembunyikan logo asli apa pun bentuknya (img / svg) */
-            ytd-topbar-logo-renderer #logo > svg,
-            ytd-topbar-logo-renderer #logo > img,
-            ytd-topbar-logo-renderer #logo-container img,
-            ytd-topbar-logo-renderer #logo-container svg {
+            /* Sembunyikan logo asli apa pun bentuknya (img / svg).
+               SVG asli ada DI DALAM <ytd-logo>, bukan anak langsung #logo,
+               jadi selector lama (#logo > svg) tidak kena dan logonya numpuk. */
+            ytd-topbar-logo-renderer ytd-logo svg,
+            ytd-topbar-logo-renderer ytd-logo img,
+            ytd-topbar-logo-renderer #logo-container svg,
+            ytd-topbar-logo-renderer #logo-container img {
                 display: none !important;
             }
 
