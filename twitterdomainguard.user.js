@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         #day Twitter Anti ads Firebase
 // @namespace    twitterFirebaseGuard
-// @version      4.4
+// @version      4.6
 // @icon         https://x.com/favicon.ico
 // @updateURL    https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/twitterdomainguard.user.js
 // @downloadURL  https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/twitterdomainguard.user.js
@@ -267,6 +267,28 @@
         return true;
     }
 
+    async function removeDomain(domain) {
+        const clean = normalizeDomain(domain) || String(domain || '').trim().toLowerCase();
+        if (!clean) return false;
+
+        if (!CLOUD) {
+            const arr = localList().filter(d => d !== clean);
+            localSave(arr);
+            domainList = arr;
+            return true;
+        }
+
+        const token = await getIdToken(false);
+        const r = await gmRequest({
+            method: 'DELETE',
+            url: FIREBASE.dbUrl + '/' + FIREBASE.pathBlockedDomains + '/' + safeKey(clean) + '.json?auth=' + encodeURIComponent(token)
+        });
+        if (r.status !== 200) throw new Error('Hapus Firebase gagal (HTTP ' + r.status + ')');
+
+        domainList = domainList.filter(d => d !== clean);
+        return true;
+    }
+
     /* =======================================================
        MODE E-COMMERCE: EKSEKUSI JEBAKAN
        ======================================================= */
@@ -318,61 +340,39 @@
     }
 
     /* =======================================================
-       IMPORT: tempel daftar domain
-       Menerima 3 bentuk:
-         1. dipisah koma / baris baru   -> bit.ly, gocek.xyz
-         2. JSON export Firebase        -> {"blockedDomains":{"bit_ly":"bit.ly"}}
-         3. shallow export Firebase     -> {"blockedDomains":{"bit_ly":true}}
-       ======================================================= */
-
-    function parseImport(raw) {
-        const out = new Set();
-
-        const push = (v) => {
-            const d = normalizeDomain(String(v));
-            if (d && d.includes('.') && !isNeverBlock(d)) out.add(d);
-        };
-
-        const text = String(raw || '').trim();
-        if (!text) return [];
-
-        if (text.startsWith('{') || text.startsWith('[')) {
-            let obj;
-            try {
-                obj = JSON.parse(text);
-            } catch {
-                return [];
-            }
-
-            const src = (obj && typeof obj === 'object' && !Array.isArray(obj) &&
-                         obj.blockedDomains && typeof obj.blockedDomains === 'object')
-                ? obj.blockedDomains
-                : obj;
-
-            for (const [k, v] of Object.entries(src || {})) {
-                if (typeof v === 'string') push(v);
-                else if (v === true) push(k.replace(/_/g, '.'));
-                else if (v && typeof v === 'object') {
-                    if (typeof v.domain === 'string') push(v.domain);
-                    else if (typeof v.val === 'string') push(v.val);
-                }
-            }
-        } else {
-            text.split(/[\s,;]+/).forEach(push);
-        }
-
-        return [...out];
-    }
-
-    /* =======================================================
        MODE TWITTER
        ======================================================= */
 
     if (!isTwitter) return;
 
+    let btnUnblockRef = null;
+
+    function hasSubpathAfterHost() {
+        const segments = location.pathname.split('/').filter(Boolean);
+        return segments.length >= 1;
+    }
+
+    function getPageBlockedDomains() {
+        const set = new Set();
+        document.querySelectorAll('a[data-day-blocked]').forEach(link => {
+            const d = (link.dataset.dayBlocked || '').trim().toLowerCase();
+            if (d) set.add(d);
+        });
+        return [...set];
+    }
+
+    function updateUnblockVisibility() {
+        if (!btnUnblockRef) return;
+        const show = hasSubpathAfterHost() && getPageBlockedDomains().length > 0;
+        btnUnblockRef.style.display = show ? 'block' : 'none';
+    }
+
     function markBlocked(link, domain) {
         if (link.dataset.dayBlocked) return;
         link.dataset.dayBlocked = domain;
+        link.dataset.dayOrigHref = link.getAttribute('href') || '';
+        link.dataset.dayOrigStyle = link.getAttribute('style') || '';
+        link.dataset.dayOrigTitle = link.getAttribute('title') || '';
         link.style.color = 'red';
         link.style.fontWeight = 'bold';
         link.style.pointerEvents = 'none';
@@ -381,6 +381,31 @@
         link.title = 'Blocked: ' + domain + ' (dari script)';
         link.setAttribute('aria-disabled', 'true');
         link.removeAttribute('href');
+    }
+
+    function restoreBlockedLinksForDomain(domain) {
+        const target = String(domain || '').toLowerCase();
+        document.querySelectorAll('a[data-day-blocked]').forEach(link => {
+            if ((link.dataset.dayBlocked || '').toLowerCase() !== target) return;
+            if (link.dataset.dayOrigHref) {
+                link.setAttribute('href', link.dataset.dayOrigHref);
+            }
+            if (link.dataset.dayOrigStyle) {
+                link.setAttribute('style', link.dataset.dayOrigStyle);
+            } else {
+                link.removeAttribute('style');
+            }
+            if (link.dataset.dayOrigTitle) {
+                link.setAttribute('title', link.dataset.dayOrigTitle);
+            } else {
+                link.removeAttribute('title');
+            }
+            link.removeAttribute('aria-disabled');
+            delete link.dataset.dayBlocked;
+            delete link.dataset.dayOrigHref;
+            delete link.dataset.dayOrigStyle;
+            delete link.dataset.dayOrigTitle;
+        });
     }
 
     function matchDomain(link) {
@@ -418,20 +443,27 @@
         if (root.tagName === 'A') links.push(root);
         root.querySelectorAll?.('a[href]').forEach(a => links.push(a));
 
+        let changed = false;
         for (const link of links) {
             if (link.dataset.dayBlocked) continue;
             const d = matchDomain(link);
-            if (d) markBlocked(link, d);
+            if (d) {
+                markBlocked(link, d);
+                changed = true;
+            }
         }
+        if (changed) updateUnblockVisibility();
     }
 
     function highlightFull() {
-        if (!domainList.length) return;
-        document.querySelectorAll('a[href]').forEach(link => {
-            if (link.dataset.dayBlocked) return;
-            const d = matchDomain(link);
-            if (d) markBlocked(link, d);
-        });
+        if (domainList.length) {
+            document.querySelectorAll('a[href]').forEach(link => {
+                if (link.dataset.dayBlocked) return;
+                const d = matchDomain(link);
+                if (d) markBlocked(link, d);
+            });
+        }
+        updateUnblockVisibility();
     }
 
     async function loadDomains() {
@@ -444,6 +476,24 @@
             console.error(err);
             toast('❌ ' + err.message);
         }
+    }
+
+    function observeRouteChanges() {
+        const notify = () => setTimeout(updateUnblockVisibility, 120);
+        const origPush = history.pushState;
+        const origReplace = history.replaceState;
+
+        history.pushState = function (...args) {
+            const res = origPush.apply(this, args);
+            notify();
+            return res;
+        };
+        history.replaceState = function (...args) {
+            const res = origReplace.apply(this, args);
+            notify();
+            return res;
+        };
+        window.addEventListener('popstate', notify);
     }
 
     /* =======================================================
@@ -508,7 +558,7 @@
             const input = prompt('Domain? (pisahkan dengan koma kalau lebih dari satu)');
             if (!input) return;
 
-            const items = input.split(',').map(s => s.trim()).filter(Boolean);
+            const items = [...new Set(input.split(/[\s,;]+/).map(s => s.trim()).filter(Boolean))];
             let ok = 0;
 
             for (const item of items) {
@@ -533,44 +583,40 @@
             setTimeout(() => { btnReload.textContent = ori; }, 600);
         };
 
+        const btnUnblock = makeBtn('Unblock', '#22a66f');
+        btnUnblock.style.display = 'none';
+        btnUnblock.onclick = async () => {
+            const pageDomains = getPageBlockedDomains();
+            if (!pageDomains.length) {
+                updateUnblockVisibility();
+                return;
+            }
+
+            let removed = 0;
+            for (const d of pageDomains) {
+                try {
+                    if (await removeDomain(d)) {
+                        restoreBlockedLinksForDomain(d);
+                        removed++;
+                    }
+                } catch (err) {
+                    toast('❌ Unblock ' + d + ': ' + err.message);
+                }
+            }
+
+            if (removed) {
+                toast('🔓 ' + removed + ' domain di-unblock');
+                highlightFull();
+            }
+        };
+        btnUnblockRef = btnUnblock;
+
         box.appendChild(btnBlock);
         box.appendChild(btnReload);
-
-        // Import manual: tempel daftar (komplit kalau Firebase sudah dikunci)
-        {
-            const btnImport = makeBtn('⬆ Paste list', '#8a6dff');
-            btnImport.title = 'Tempel domain (pisah koma / baris baru) atau JSON export Firebase';
-            btnImport.onclick = async () => {
-                const raw = prompt(
-                    'Tempel daftar domain.\n' +
-                    'Boleh dipisah koma / baris baru, atau JSON export Firebase.'
-                );
-                if (!raw) return;
-
-                const domains = parseImport(raw);
-                if (!domains.length) {
-                    toast('❌ Tidak ada domain valid di teks itu');
-                    return;
-                }
-
-                let added = 0;
-                for (const d of domains) {
-                    try {
-                        if (await addDomain(d)) added++;
-                    } catch (err) {
-                        console.warn('[Guard] gagal import', d, err);
-                    }
-                }
-
-                btnImport.textContent = '✅ +' + added;
-                toast('✅ ' + added + '/' + domains.length + ' domain diimport');
-                highlightFull();
-                setTimeout(() => { btnImport.textContent = '⬆ Paste list'; }, 2500);
-            };
-            box.appendChild(btnImport);
-        }
+        box.appendChild(btnUnblock);
 
         document.body.appendChild(box);
+        updateUnblockVisibility();
     }
 
     /* =======================================================
@@ -608,6 +654,7 @@
        ======================================================= */
 
     buildUI();
+    observeRouteChanges();
     observeClicksForTrap();
     observeTimeline();
     loadDomains();

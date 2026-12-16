@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         #day Redirect Guard (Video Player)
 // @namespace    https://github.com/ardieperdana
-// @version      1.3
+// @version      1.4
 // @description  Blokir redirect iklan + popunder di player video (aaceimg/acezimg dan situs sejenis). Tambah situs baru cukup 1 baris @match; entri SITES opsional.
 // @author       day
 // @updateURL    https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/redirectguard.user.js
@@ -12,6 +12,8 @@
 // @match        *://*.acezimg.com/*
 // @match        *://slicedrive.my.id/*
 // @match        *://*.slicedrive.my.id/*
+// @match        *://slicedrive.cloud/*
+// @match        *://*.slicedrive.cloud/*
 // @run-at       document-start
 // @grant        none
 // ==/UserScript==
@@ -77,9 +79,9 @@
         },
         {
             id: 'slicedrive',
-            // Entry ini hanya untuk dokumentasi; tanpa entri pun sudah tertangani
-            // karena @match ada (lihat DEFAULT_SITE di bawah).
-            hosts: ['slicedrive.my.id'],
+            // Mencakup slicedrive.my.id, slicedrive.cloud, dan subdomain-nya (cdn2, dll.).
+            hosts: ['slicedrive.my.id', 'slicedrive.cloud'],
+            muteMediaEvents: ['timeupdate', 'ended'],
         },
     ];
 
