@@ -19,6 +19,7 @@ Semua `@namespace` yang menunjuk GitHub memakai `https://github.com/ardieperdana
 | `redirectguard.user.js` | 2.0 | Blokir redirect iklan + popunder di situs yang terdaftar di Firebase `adBlockDomains/` |
 | `subautoextract.user.js` | 1.5 | Ekstrak subtitle dari Subsource/SubDL tanpa ZIP |
 | `twitterdomainguard.user.js` | 4.6 | Blokir domain "gocek" dari X/Twitter |
+| `videojumpguard.user.js` | 1.0 | **Gabungan**: kontrol jump video + redirect guard dalam satu script |
 | `universalvideojump.user.js` | 11.0 | Tombol lompat video, volume, dan tombol "ADS dicoret" untuk mendaftarkan situs ke `redirectguard` |
 | `yt-ytmusic-premium.user.js` | 3.2 | Logo premium di YouTube & YouTube Music |
 
@@ -156,6 +157,37 @@ dengan nama sama, hapus yang lama sekali saja.
   Sebelumnya dua jenis data itu nyampur di satu node `notes/` dan web app
   harus menebak dari field `type`.
 - Mode tombol (−5/+5, semua, dll) sekarang tersimpan antar reload.
+
+### `videojumpguard` → 1.0 (baru)
+Satu script pengganti pasangan `universalvideojump` + `redirectguard`. Dua
+script lama **tidak dihapus**, tinggal dimatikan di dashboard Tampermonkey.
+- **Sisi guard:** `@match *://*/*`, `@run-at document-start`, aktif hanya kalau
+  hostname ada di Firebase `adBlockDomains/` (atau di `SEED_HOSTS` selama
+  daftar belum bisa dibaca). Memblokir `window.open`, `a[target=_blank]`,
+  redirect lewat Navigation API, `meta refresh` keluar, submit form
+  cross-origin, dan event media `timeupdate`/`ended`.
+- **Lubang nyata yang diperbaiki:** `ontimeupdate` / `onended` berada di
+  `HTMLElement.prototype` (GlobalEventHandlers), **bukan** di
+  `HTMLMediaElement.prototype`. Menimpa yang kedua tidak berefek apa-apa, jadi
+  `video.ontimeupdate = fn` masih jalan di situs yang dijaga. Sekarang script
+  menelusuri rantai prototype untuk menemukan descriptor aslinya, dan hanya
+  menelan setter untuk node `VIDEO`/`AUDIO`.
+- **Sisi UI** (hanya frame utama; guard tetap jalan di iframe):
+  | Mode | Tombol |
+  |---|---|
+  | 0 Standar | `ADS` + `-30 -5 +5 +30` |
+  | 1 Full | `ADS` + `-30 -5 +5 +30` + `♫- ♫ ♫+ 1x` |
+  | 2 Minimal | `ADS` + `-5 +5` |
+- **Tombol `ADS`** berupa teks dicoret monokrom (bukan ikon berwarna, biar sama
+  gayanya dengan `♫`). Berubah **hijau dan tidak bisa diklik** kalau host ini
+  sudah dijaga.
+- **Feedback volume:** tiap klik ♫ menampilkan `♫ 60%` selama 2 detik. Tombol
+  `♫` sekaligus mute toggle dan diberi coretan saat muted.
+- **Speed:** siklus 0.5 / 0.75 / 1 / 1.25 / 1.5 / 2x, `preservesPitch` aktif,
+  nilai disimpan di `GM_setValue`. Listener `ratechange` memasang ulang rate
+  pilihan kalau situs mencoba menimpanya.
+- **HUD posisi:** tiap tombol jump menampilkan `⏱ 02:15 / 45:30` selama 2 detik.
+- Status panel (terbuka/tertutup) diingat lewat `jumpHidden`.
 
 ### `universalvideojump` → 11.0
 - **Fitur note dihapus total.** Tombol ✎, prompt judul/link,

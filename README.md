@@ -18,6 +18,7 @@ The full Indonesian notes live in [`z_readme.md`](z_readme.md) (named with a
 | `redirectguard.user.js` | 2.0 | Blocks ad redirects + popunders on sites registered in Firebase `adBlockDomains/` |
 | `subautoextract.user.js` | 1.5 | Extracts subtitles from Subsource/SubDL without ZIP |
 | `twitterdomainguard.user.js` | 4.6 | Blocks "gocek" domains from X/Twitter |
+| `videojumpguard.user.js` | 1.0 | **Combined**: video jump controls + redirect guard in one script |
 | `universalvideojump.user.js` | 11.0 | Video jump buttons, volume, and an "ADS crossed out" button that registers the current site for `redirectguard` |
 | `yt-ytmusic-premium.user.js` | 3.2 | Premium logo on YouTube & YouTube Music |
 
@@ -162,6 +163,37 @@ with the same name after updating, just delete the old one once.
   Previously both kinds of data were mixed in one `notes/` node and the web app
   had to guess from the `type` field.
 - Button mode (−5/+5, all, etc.) now persists across reloads.
+
+### `videojumpguard` → 1.0 (new)
+One script replacing the pair `universalvideojump` + `redirectguard`. The old
+two are **not deleted**, they can be disabled in the Tampermonkey dashboard.
+- **Guard side:** `@match *://*/*`, `@run-at document-start`, active only when
+  the hostname is in Firebase `adBlockDomains/` (or in `SEED_HOSTS` while the
+  list cannot be read). Blocks `window.open`, `a[target=_blank]`, Navigation
+  API redirects, outbound `meta refresh`, cross-origin form submits, and
+  `timeupdate`/`ended` media events.
+- **Fixed a real hole:** `ontimeupdate` / `onended` live on
+  `HTMLElement.prototype` (GlobalEventHandlers), **not** on
+  `HTMLMediaElement.prototype`. Patching the latter did nothing, so
+  `video.ontimeupdate = fn` still fired on guarded sites. The script now walks
+  the prototype chain to find the real descriptor and only swallows the setter
+  for `VIDEO`/`AUDIO` nodes.
+- **UI side** (top frame only; guard still runs in iframes):
+  | Mode | Buttons |
+  |---|---|
+  | 0 Standar | `ADS` + `-30 -5 +5 +30` |
+  | 1 Full | `ADS` + `-30 -5 +5 +30` + `♫- ♫ ♫+ 1x` |
+  | 2 Minimal | `ADS` + `-5 +5` |
+- **`ADS` button** is a monochrome crossed-out text label (no colored icon, to
+  match the `♫` style). It turns **green and becomes unclickable** when the
+  current host is already guarded.
+- **Volume feedback:** every ♫ click shows `♫ 60%` in a toast for 2 s. The `♫`
+  button doubles as mute toggle and gets a strikethrough while muted.
+- **Speed:** cycles 0.5 / 0.75 / 1 / 1.25 / 1.5 / 2x, `preservesPitch` on, value
+  persisted in `GM_setValue`. A `ratechange` listener re-applies the chosen rate
+  if the site tries to reset it.
+- **Position HUD:** any jump button shows `⏱ 02:15 / 45:30` for 2 s.
+- Panel state (open/hidden) persists via `jumpHidden`.
 
 ### `universalvideojump` → 11.0
 - **Notes feature removed entirely.** The ✎ button, the title/link prompts,

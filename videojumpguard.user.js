@@ -1,0 +1,1445 @@
+// ==UserScript==
+// @name         #day Video Jump + Guard
+// @namespace    jump5s
+// @version      1.0
+// @icon         https://images.icon-icons.com/1094/PNG/512/fastforward1_78486.png
+// @updateURL    https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/videojumpguard.user.js
+// @downloadURL  https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/videojumpguard.user.js
+// @match        *://*/*
+// @grant        GM_setValue
+// @grant        GM_getValue
+// @grant        GM_xmlhttpRequest
+// @connect      test-36da0.firebaseio.com
+// @connect      identitytoolkit.googleapis.com
+// @run-at       document-start
+// @all-frames   true
+// ==/UserScript==
+
+/* ============================================================================
+   #day Video Jump + Guard — satu script untuk dua pekerjaan
+
+   1. GUARD (aktif per situs)
+      Situs yang dijaga ada di Firebase <db>/adBlockDomains/.
+      Kalau hostname halaman ada di daftar itu, semua redirect keluar
+      diblokir: window.open, a[target=_blank], Navigation API, meta
+      refresh, submit form, dan event media timeupdate/ended.
+      Daftar dibaca 1x, dipakai bareng oleh UI (warna tombol ADS).
+
+   2. UI KONTROL VIDEO (hanya frame utama)
+      Tiga mode, bisa diganti tombol ⇄:
+        Mode 0 : ADS  |  -30 -5 +5 +30
+        Mode 1 : ADS  |  -30 -5 +5 +30  |  ♫- ♫ ♫+ 1x
+        Mode 2 : ADS  |  -5 +5
+
+      Tombol ADS:
+        - teks "ADS" dicoret (monokrom, gaya sama seperti ♫)
+        - HIJAU + tidak bisa diklik kalau host ini sudah dijaga
+        - klik = daftarkan hostname halaman ini ke adBlockDomains/
+
+   CATATAN
+   - Semua tombol bekerja pada <video> di frame yang sama dengan panel.
+     Kalau player menaruh video di dalam iframe, tombol belum menjangkaunya.
+   - Script lama (universalvideojump, redirectguard) TIDAK dihapus, tapi
+     sebaiknya dimatikan di dashboard Tampermonkey supaya panel tidak dobel.
+   ============================================================================ */
+
+(() => {
+    'use strict';
+
+    /* ======================================================================
+       KONFIG
+       ====================================================================== */
+
+    const FIREBASE = {
+        apiKey: 'AIzaSyBEsFzzLnEJdOQLqlFyE3yqIJD69WIs32k',
+        dbUrl: 'https://test-36da0.firebaseio.com',
+        pathAdBlockDomains: 'adBlockDomains'
+    };
+
+    const CLOUD = !!(FIREBASE.apiKey && FIREBASE.dbUrl);
+    const LIST_URL = FIREBASE.dbUrl + '/' + FIREBASE.pathAdBlockDomains + '.json';
+
+    // Cache daftar situs (keputusan sinkron saat document-start)
+    const CACHE_KEY = 'dayAdBlockCache';
+    const CACHE_TTL_GUARDED = 60 * 60 * 1000;   // 1 jam kalau host dijaga
+    const CACHE_TTL_OTHER = 5 * 60 * 1000;      // 5 menit kalau belum
+    const MIN_REFRESH_MS = 60 * 1000;           // jeda minimum antar GET
+
+    const LOCAL_KEY = 'dayAdBlockDomains';      // dipakai kalau CLOUD kosong
+
+    const DEBUG = false;
+
+    // Jaring pengaman: tetap dijaga kalau daftar Firebase belum terbaca.
+    const SEED_HOSTS = [
+        'aaceimg.com',
+        'acezimg.com',
+        'slicedrive.my.id',
+        'slicedrive.cloud'
+    ];
+
+    // Opsi per situs (opsional). Tanpa entri pun situs di daftar tetap dijaga.
+    const SITES = [
+        { id: 'aaceimg',    hosts: ['aaceimg.com'],                       muteMediaEvents: ['timeupdate', 'ended'] },
+        { id: 'acezimg',    hosts: ['acezimg.com'],                       muteMediaEvents: ['timeupdate', 'ended'] },
+        { id: 'slicedrive', hosts: ['slicedrive.my.id', 'slicedrive.cloud'], muteMediaEvents: ['timeupdate', 'ended'] }
+    ];
+
+    const DEFAULT_SITE = { id: 'default', hosts: [], muteMediaEvents: ['timeupdate', 'ended'] };
+
+    // Sitush yang tidak perlu panel UI (guard tetap boleh jalan)
+    const SKIP_UI_HOSTS = [
+        'web.telegram.org',
+        't.me',
+        'youtube.com',
+        'daysignature.my.id',
+        'chatgpt.com',
+        'outlook.com',
+        'olx.co.id',
+        'tiktok.com'
+    ];
+
+    /* ======================================================================
+       HELPER UMUM
+       ====================================================================== */
+
+    const log = (...a) => { if (DEBUG) console.info('[#day vjg]', ...a); };
+
+    const host = location.hostname.toLowerCase();
+
+    const norm = (d) => String(d || '').trim().toLowerCase().replace(/\.$/, '').replace(/^www\./, '');
+
+    function hostMatches(hostname, list) {
+        for (const raw of list) {
+            const d = norm(raw);
+            if (!d) continue;
+            if (hostname === d || hostname.endsWith('.' + d)) return true;
+        }
+        return false;
+    }
+
+    const isSkipUi = SKIP_UI_HOSTS.some((s) => host === s || host.endsWith('.' + s));
+
+    /* ======================================================================
+       DAFTAR SITUS DIJAGA
+       ====================================================================== */
+
+    let guardedList = [];
+    let listExp = 0;
+    let lastRefreshAt = 0;
+
+    // Dipanggil dari UI untuk memperbarui warna tombol ADS
+    let onGuardChange = null;
+
+    function loadList() {
+        try {
+            if (!CLOUD) {
+                const arr = JSON.parse(GM_getValue(LOCAL_KEY, '[]'));
+                guardedList = Array.isArray(arr) ? arr.filter((v) => typeof v === 'string') : [];
+                return;
+            }
+            const c = GM_getValue(CACHE_KEY, null);
+            if (c && Array.isArray(c.list)) {
+                guardedList = c.list.filter((v) => typeof v === 'string');
+                listExp = Number(c.exp) || 0;
+            }
+        } catch (e) {
+            log('cache rusak', e);
+        }
+    }
+
+    function saveListCache(list) {
+        try {
+            if (!CLOUD) return;
+            const guardedNow = hostMatches(host, list);
+            GM_setValue(CACHE_KEY, {
+                list,
+                exp: Date.now() + (guardedNow ? CACHE_TTL_GUARDED : CACHE_TTL_OTHER)
+            });
+        } catch (e) {
+            log('gagal simpan cache', e);
+        }
+    }
+
+    // Keputusan sinkron. Kalau cache kosong -> pakai SEED_HOSTS.
+    function decideGuarded() {
+        if (guardedList.length) return hostMatches(host, guardedList);
+        return hostMatches(host, SEED_HOSTS);
+    }
+
+    let guarded = decideGuarded();
+
+    function isHostGuarded(hostname) {
+        const list = guardedList.length ? guardedList : SEED_HOSTS;
+        return hostMatches(hostname, list);
+    }
+
+    /* ---------------------------- TRANSPORT ---------------------------- */
+
+    function gmRequest(opts) {
+        return new Promise((resolve, reject) => {
+            GM_xmlhttpRequest({
+                timeout: 15000,
+                ...opts,
+                onload: resolve,
+                onerror: () => reject(new Error('koneksi gagal')),
+                ontimeout: () => reject(new Error('timeout'))
+            });
+        });
+    }
+
+    let tokenPromise = null;
+
+    async function getIdToken() {
+        if (!CLOUD) return null;
+
+        const cached = GM_getValue('dayFbToken', null);
+        if (cached && cached.token && cached.exp > Date.now() + 60000) {
+            return cached.token;
+        }
+        if (tokenPromise) return tokenPromise;
+
+        tokenPromise = (async () => {
+            const r = await gmRequest({
+                method: 'POST',
+                url: 'https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + FIREBASE.apiKey,
+                data: JSON.stringify({ returnSecureToken: true }),
+                headers: { 'Content-Type': 'application/json' }
+            });
+            if (r.status !== 200) throw new Error('Auth Firebase gagal (HTTP ' + r.status + ')');
+            const j = JSON.parse(r.responseText);
+            const ttl = (parseInt(j.expiresIn || '3600', 10) - 120) * 1000;
+            GM_setValue('dayFbToken', { token: j.idToken, exp: Date.now() + ttl });
+            return j.idToken;
+        })();
+
+        try {
+            return await tokenPromise;
+        } finally {
+            tokenPromise = null;
+        }
+    }
+
+    async function refreshList(opts = {}) {
+        if (!CLOUD) {
+            // Mode lokal: baca ulang dari GM_setValue.
+            try {
+                const arr = JSON.parse(GM_getValue(LOCAL_KEY, '[]'));
+                guardedList = Array.isArray(arr) ? arr.filter((v) => typeof v === 'string') : [];
+                const now = decideGuarded();
+                if (now !== guarded) {
+                    guarded = now;
+                    if (guarded) installGuards(); else syncMuteSet();
+                    if (onGuardChange) onGuardChange(guarded);
+                }
+            } catch (e) {
+                log('gagal baca daftar lokal', e);
+            }
+            return;
+        }
+
+        const now = Date.now();
+        if (!opts.force && now < listExp) return;
+        if (now - lastRefreshAt < MIN_REFRESH_MS) return;
+
+        try {
+            const token = await getIdToken();
+            lastRefreshAt = Date.now();
+
+            const r = await gmRequest({
+                method: 'GET',
+                url: LIST_URL + '?auth=' + encodeURIComponent(token)
+            });
+            if (r.status !== 200) throw new Error('HTTP ' + r.status);
+
+            const data = JSON.parse(r.responseText || 'null');
+            const list = data ? Object.values(data).filter((v) => typeof v === 'string') : [];
+
+            guardedList = list;
+            saveListCache(list);
+
+            const nowGuarded = decideGuarded();
+            if (nowGuarded !== guarded) {
+                guarded = nowGuarded;
+                if (guarded) installGuards(); else syncMuteSet();
+            }
+            if (onGuardChange) onGuardChange(guarded);
+        } catch (e) {
+            log('gagal refresh daftar', e);
+        }
+    }
+
+    // Daftarkan hostname tertentu ke Firebase (dipakai tombol ADS)
+    async function addToGuardList(domain) {
+        const clean = norm(domain);
+        if (!clean) throw new Error('domain tidak valid');
+
+        if (!CLOUD) {
+            const arr = JSON.parse(GM_getValue(LOCAL_KEY, '[]'));
+            const list = Array.isArray(arr) ? arr : [];
+            if (!list.includes(clean)) list.push(clean);
+            GM_setValue(LOCAL_KEY, JSON.stringify(list));
+            guardedList = list;
+            return 'added';
+        }
+
+        if (guardedList.some((d) => norm(d) === clean)) return 'exists';
+
+        const token = await getIdToken();
+        const r = await gmRequest({
+            method: 'PUT',
+            url: FIREBASE.dbUrl + '/' + FIREBASE.pathAdBlockDomains + '/' + clean.replace(/\./g, '_') + '.json?auth=' + encodeURIComponent(token),
+            data: JSON.stringify(clean),
+            headers: { 'Content-Type': 'application/json' }
+        });
+        if (r.status !== 200) throw new Error('Tulis Firebase gagal (HTTP ' + r.status + ')');
+
+        if (!guardedList.includes(clean)) guardedList.push(clean);
+        return 'added';
+    }
+
+    /* ======================================================================
+       GUARD
+       ====================================================================== */
+
+    const installed = new Set();
+    const nowMuted = new Set();
+
+    let site = DEFAULT_SITE;
+    let MUTE = [];
+    let EXTRA_BLOCK = [];
+    let ALLOW = [];
+
+    function resolveSite() {
+        return SITES.find((s) => (s.hosts || []).some((h) => host === h || host.endsWith('.' + h))) || DEFAULT_SITE;
+    }
+
+    const toRe = (p) => (p instanceof RegExp ? p : new RegExp(p, 'i'));
+
+    function applySiteConfig() {
+        site = resolveSite();
+        MUTE = (site.muteMediaEvents || ['timeupdate', 'ended']).map((e) => String(e).toLowerCase());
+        EXTRA_BLOCK = (site.block || []).map(toRe);
+        ALLOW = (site.allow || []).map(toRe);
+    }
+
+    applySiteConfig();
+
+    // URL aman? true = bukan redirect iklan.
+    function isSafe(raw) {
+        let u;
+        try {
+            u = new URL(raw, location.href);
+        } catch (e) {
+            return true;
+        }
+
+        if (u.protocol === 'about:' || u.protocol === 'blob:' ||
+            u.protocol === 'javascript:' || u.protocol === 'data:') return true;
+
+        const sameOrigin = u.origin === location.origin;
+        const target = u.hostname.toLowerCase();
+
+        if (!sameOrigin) {
+            if (ALLOW.some((re) => re.test(target) || re.test(u.href))) return true;
+            return false;
+        }
+
+        return !EXTRA_BLOCK.some((re) => re.test(u.pathname + u.search + u.hash));
+    }
+
+    const isBlankTarget = (t) => {
+        const v = String(t || '').toLowerCase();
+        return v === '_blank' || v === '_new';
+    };
+
+    const noopWin = new Proxy(function () {}, {
+        get(t, p) {
+            if (p === Symbol.toPrimitive) return () => '';
+            if (p === 'then') return undefined;
+            if (p === 'closed') return false;
+            return noopWin;
+        },
+        set() { return true; },
+        apply() { return noopWin; }
+    });
+
+    let origWindowOpen = null;
+
+    function installWindowOpen() {
+        if (installed.has('open')) return;
+        try {
+            origWindowOpen = window.open;
+            window.open = function () {
+                if (!guarded) return origWindowOpen.apply(window, arguments);
+                log('window.open diblokir');
+                return noopWin;
+            };
+            installed.add('open');
+        } catch (e) {
+            log('gagal menimpa window.open', e);
+        }
+    }
+
+    function installBlankGuard() {
+        if (installed.has('blank')) return;
+        try {
+            document.addEventListener('click', (e) => {
+                if (!guarded) return;
+
+                const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+                let anchor = null;
+                for (const n of path) {
+                    if (n && n.tagName === 'A') { anchor = n; break; }
+                    if (n === document) break;
+                }
+                if (!anchor) return;
+                if (!isBlankTarget(anchor.getAttribute('target'))) return;
+
+                const href = anchor.getAttribute('href');
+                if (!href || isSafe(href)) return;
+
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                log('a[target=_blank] diblokir ->', href);
+            }, true);
+
+            document.addEventListener('submit', (e) => {
+                if (!guarded) return;
+                const form = e.target;
+                if (!form || !form.getAttribute) return;
+                if (!isBlankTarget(form.getAttribute('target'))) return;
+                const action = form.getAttribute('action');
+                if (!action || isSafe(action)) return;
+
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                log('form[target=_blank] diblokir ->', action);
+            }, true);
+
+            installed.add('blank');
+        } catch (e) {
+            log('gagal memasang guard _blank', e);
+        }
+    }
+
+    function installNavigation() {
+        if (installed.has('nav')) return;
+        try {
+            const nav = window.navigation;
+            if (nav && typeof nav.addEventListener === 'function') {
+                nav.addEventListener('navigate', (e) => {
+                    if (!guarded) return;
+                    if (e.navigationType === 'traverse') return;
+                    const dest = e.destination;
+                    if (!dest || dest.sameDocument || !dest.url) return;
+                    if (isSafe(dest.url)) return;
+
+                    if (e.cancelable) {
+                        e.preventDefault();
+                        log('navigasi diblokir ->', dest.url);
+                    } else {
+                        log('navigasi TIDAK bisa dibatalkan ->', dest.url);
+                    }
+                }, true);
+                installed.add('nav');
+            } else {
+                log('Navigation API tidak tersedia');
+            }
+        } catch (e) {
+            log('gagal memasang guard navigasi', e);
+        }
+    }
+
+    function installMediaMute() {
+        if (installed.has('media')) return;
+        try {
+            const add = HTMLMediaElement.prototype.addEventListener;
+            HTMLMediaElement.prototype.addEventListener = function (type, ...rest) {
+                if (nowMuted.has(String(type).toLowerCase())) {
+                    log('event media dibisukan:', type);
+                    return;
+                }
+                return add.apply(this, [type, ...rest]);
+            };
+            installed.add('media');
+        } catch (e) {
+            log('gagal menimpa addEventListener', e);
+        }
+    }
+
+    function installMediaProps() {
+        // video.ontimeupdate = fn juga harus mati, tapi tetap jalan normal
+        // untuk situs yang tidak dijaga.
+        //
+        // PENTING: handler media (onplay, ontimeupdate, onended, ...) tidak
+        // berada di HTMLMediaElement.prototype melainkan di HTMLElement.prototype
+        // (GlobalEventHandlers). Menimpa di HTMLMediaElement tidak berefek
+        // sama sekali, jadi kita cari descriptor-nya di rantai prototype.
+        for (const ev of ['timeupdate', 'ended']) {
+            if (installed.has('prop:' + ev)) continue;
+            const prop = 'on' + ev;
+            try {
+                const target = [HTMLMediaElement.prototype, HTMLElement.prototype, Element.prototype]
+                    .find((proto) => {
+                        const d = Object.getOwnPropertyDescriptor(proto, prop);
+                        return d && d.configurable && typeof d.get === 'function' && typeof d.set === 'function';
+                    });
+                if (!target) {
+                    log('descriptor ' + prop + ' tidak ditemukan');
+                    continue;
+                }
+                const d = Object.getOwnPropertyDescriptor(target, prop);
+                Object.defineProperty(target, prop, {
+                    configurable: true,
+                    enumerable: d.enumerable,
+                    get() {
+                        // Hanya media element yang dibisukan.
+                        if (!this || this.tagName !== 'VIDEO' && this.tagName !== 'AUDIO') return d.get.call(this);
+                        return nowMuted.has(ev) ? null : d.get.call(this);
+                    },
+                    set(v) {
+                        if (this && (this.tagName === 'VIDEO' || this.tagName === 'AUDIO') && nowMuted.has(ev)) return;
+                        d.set.call(this, v);
+                    }
+                });
+                installed.add('prop:' + ev);
+                log('mute properti ' + prop + ' di ' + target.constructor.name);
+            } catch (e) {
+                log('gagal menimpa ' + prop, e);
+            }
+        }
+    }
+
+    function installSubmitGuard() {
+        if (installed.has('submit')) return;
+        try {
+            document.addEventListener('submit', (e) => {
+                if (!guarded) return;
+                const form = e.target;
+                const action = form && form.getAttribute && form.getAttribute('action');
+                if (!action || isSafe(action)) return;
+                if (isBlankTarget(form.getAttribute('target'))) return;
+
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                log('submit form diblokir ->', action);
+            }, true);
+            installed.add('submit');
+        } catch (e) {
+            log('gagal memasang guard submit', e);
+        }
+    }
+
+    const checkMeta = (el) => {
+        if (!guarded) return;
+        if (!el || el.tagName !== 'META') return;
+        if (String(el.getAttribute('http-equiv') || '').toLowerCase() !== 'refresh') return;
+
+        const content = el.getAttribute('content') || '';
+        const m = content.match(/url\s*=\s*['"]?([^'";]+)/i);
+        if (m && !isSafe(m[1].trim())) {
+            el.remove();
+            log('meta refresh dihapus ->', m[1].trim());
+        }
+    };
+
+    function installMetaGuard() {
+        if (installed.has('meta')) return;
+        try {
+            const obs = new MutationObserver((list) => {
+                if (!guarded) return;
+                for (const mut of list) {
+                    for (const node of mut.addedNodes) {
+                        if (node.nodeType !== 1) continue;
+                        if (node.tagName === 'META') checkMeta(node);
+                        else if (node.querySelectorAll) node.querySelectorAll('meta[http-equiv]').forEach(checkMeta);
+                    }
+                }
+            });
+            obs.observe(document, { childList: true, subtree: true });
+            installed.add('meta');
+        } catch (e) {
+            log('gagal memasang observer meta refresh', e);
+        }
+    }
+
+    function syncMuteSet() {
+        nowMuted.clear();
+        if (!guarded) return;
+        for (const ev of MUTE) nowMuted.add(ev);
+    }
+
+    function installGuards() {
+        if (!guarded) return;
+        applySiteConfig();
+        syncMuteSet();
+
+        installWindowOpen();
+        installBlankGuard();
+        installNavigation();
+        installMediaMute();
+        installMediaProps();
+        installSubmitGuard();
+        installMetaGuard();
+
+        log('guard aktif untuk', host);
+    }
+
+    /* ======================================================================
+       PERSIAPAN AWAL (document-start)
+       ====================================================================== */
+
+    loadList();
+    guarded = decideGuarded();
+    if (guarded) installGuards();
+    refreshList({ force: true });
+
+    window.addEventListener('pageshow', () => {
+        const g = decideGuarded();
+        if (g !== guarded) {
+            guarded = g;
+            if (guarded) installGuards(); else syncMuteSet();
+            if (onGuardChange) onGuardChange(guarded);
+        }
+    });
+
+    /* ======================================================================
+       UI — hanya frame utama
+       ====================================================================== */
+
+    // Guard tetap jalan di iframe; panelnya cukup satu di frame utama.
+    if (window.top !== window) return;
+    if (isSkipUi) {
+        console.log('⛔ Panel dimatikan di situs ini:', host);
+        return;
+    }
+
+    const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+
+    let globalControls = null;
+    let currentMode = parseInt(GM_getValue('jumpMode', '0'), 10) || 0;
+    if (currentMode < 0 || currentMode > 2) currentMode = 0;
+
+    const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+    let speedTouched = false;
+    let lastSpeed = parseFloat(GM_getValue('jumpSpeed', '1'));
+    if (!SPEEDS.includes(lastSpeed)) lastSpeed = 1;
+
+    const parentPrevPosition = new WeakMap();
+
+    /* ------------------------------- TOAST ------------------------------- */
+
+    let toastEl = null;
+
+    function toast(msg, ms = 2500) {
+        try {
+            if (!document.body) return;
+            if (!toastEl) {
+                toastEl = document.createElement('div');
+                toastEl.id = 'day-vjg-toast';
+                toastEl.style.cssText = `
+                    position:fixed; left:50%; bottom:110px;
+                    transform:translateX(-50%);
+                    background:rgba(20,20,24,.94); color:#fff;
+                    font:13px/1.4 system-ui,sans-serif;
+                    padding:9px 15px; border-radius:9px;
+                    z-index:2147483647; pointer-events:none;
+                    box-shadow:0 4px 18px rgba(0,0,0,.4);
+                    letter-spacing:.02em;
+                `;
+                document.body.appendChild(toastEl);
+            }
+            toastEl.textContent = msg;
+            clearTimeout(toastEl._t);
+            toastEl._t = setTimeout(() => { if (toastEl) { toastEl.remove(); toastEl = null; } }, ms);
+        } catch (_) { /* ignore */ }
+    }
+
+    /* ---------------------------- VIDEO HELPERS ---------------------------- */
+
+    function getActiveVideo() {
+        const videos = [...document.querySelectorAll('video')];
+        if (videos.length === 0) return null;
+
+        const playing = videos.find(v => !v.paused && !v.ended && v.readyState > 2);
+        if (playing) return playing;
+
+        return videos.sort((a, b) =>
+            (b.offsetWidth * b.offsetHeight) - (a.offsetWidth * a.offsetHeight)
+        )[0] || null;
+    }
+
+    function getFullscreenElement() {
+        return document.fullscreenElement
+            || document.webkitFullscreenElement
+            || document.mozFullScreenElement
+            || document.msFullscreenElement
+            || null;
+    }
+
+    function addFullscreenListener(callback) {
+        document.addEventListener('fullscreenchange', () => callback());
+        document.addEventListener('webkitfullscreenchange', () => callback());
+        document.addEventListener('mozfullscreenchange', () => callback());
+        document.addEventListener('MSFullscreenChange', () => callback());
+    }
+
+    /* ------------------------------ PLAYBACK ------------------------------ */
+
+    function jump(seconds) {
+        const video = getActiveVideo();
+        if (!video) { toast('⛔ Tidak ada video', 1500); return; }
+
+        try {
+            const target = video.currentTime + seconds;
+            if (!Number.isFinite(target)) return;
+            video.currentTime = Math.max(0, target);
+            showPosition(video);
+        } catch (err) {
+            console.warn('[vjg] seek gagal:', err && err.name);
+            toast('⛔ Video ini tidak bisa di-seek (DRM / live)', 2000);
+        }
+    }
+
+    function fmtTime(sec) {
+        if (!Number.isFinite(sec) || sec < 0) sec = 0;
+        const s = Math.floor(sec % 60);
+        const m = Math.floor((sec / 60) % 60);
+        const h = Math.floor(sec / 3600);
+        const mm = h ? String(m).padStart(2, '0') : String(m);
+        return (h ? h + ':' : '') + mm + ':' + String(s).padStart(2, '0');
+    }
+
+    function showPosition(video) {
+        const cur = video.currentTime;
+        const dur = video.duration;
+        if (!Number.isFinite(cur)) return;
+        toast(
+            Number.isFinite(dur) && dur > 0
+                ? '⏱ ' + fmtTime(cur) + ' / ' + fmtTime(dur)
+                : '⏱ ' + fmtTime(cur),
+            2000
+        );
+    }
+
+    function volumePercent(video) {
+        return Math.round(Math.max(0, Math.min(1, video.volume)) * 100);
+    }
+
+    function changeVolume(delta) {
+        const video = getActiveVideo();
+        if (!video) { toast('⛔ Tidak ada video', 1500); return; }
+        try {
+            video.muted = false;
+            video.volume = Math.max(0, Math.min(1, video.volume + (delta / 100)));
+            toast('♫ ' + volumePercent(video) + '%', 2000);
+            syncMuteButton(video);
+        } catch (err) {
+            console.warn('[vjg] volume gagal:', err);
+        }
+    }
+
+    function toggleMute() {
+        const video = getActiveVideo();
+        if (!video) { toast('⛔ Tidak ada video', 1500); return; }
+        try {
+            video.muted = !video.muted;
+            toast(video.muted ? '♫ muted' : '♫ ' + volumePercent(video) + '%', 2000);
+            syncMuteButton(video);
+        } catch (err) {
+            console.warn('[vjg] mute gagal:', err);
+        }
+    }
+
+    function applySpeed(video, rate) {
+        if (!video) return;
+        try {
+            video.playbackRate = rate;
+            // Cegah suara jadi chipmunk (didukung Chromium/Firefox modern)
+            if ('preservesPitch' in video) video.preservesPitch = true;
+            if ('webkitPreservesPitch' in video) video.webkitPreservesPitch = true;
+            if ('mozPreservesPitch' in video) video.mozPreservesPitch = true;
+        } catch (err) {
+            console.warn('[vjg] speed gagal:', err && err.name);
+        }
+    }
+
+    function cycleSpeed(btn) {
+        const video = getActiveVideo();
+        const idx = SPEEDS.indexOf(Math.round((video ? video.playbackRate : lastSpeed) * 100) / 100);
+        const next = SPEEDS[(idx === -1 ? 0 : idx + 1) % SPEEDS.length];
+
+        speedTouched = true;
+        lastSpeed = next;
+        GM_setValue('jumpSpeed', String(next));
+
+        applySpeed(video, next);
+        if (btn) btn.textContent = formatSpeed(next);
+        toast(formatSpeed(next), 2000);
+    }
+
+    function formatSpeed(rate) {
+        const r = Math.round(rate * 100) / 100;
+        return (Number.isInteger(r) ? String(r) : String(r).replace(/0+$/, '').replace(/\.$/, '')) + 'x';
+    }
+
+    /* --------------------------- ADS (guard) BUTTON --------------------------- */
+
+    let adsBtnRef = null;
+
+    function currentHostForUi() {
+        return host;
+    }
+
+    function syncAdsButton() {
+        if (!adsBtnRef) return;
+        const isGuardedNow = isHostGuarded(currentHostForUi());
+        adsBtnRef.classList.toggle('is-guarded', isGuardedNow);
+        adsBtnRef.disabled = isGuardedNow;
+        adsBtnRef.setAttribute('aria-disabled', isGuardedNow ? 'true' : 'false');
+        adsBtnRef.title = isGuardedNow
+            ? currentHostForUi() + ' sudah dijaga redirect guard'
+            : 'Jaga situs ini: ' + currentHostForUi();
+    }
+
+    async function onAdsClick(btn) {
+        if (btn.classList.contains('is-guarded')) return;
+
+        btn.classList.add('is-busy');
+        try {
+            const result = await addToGuardList(currentHostForUi());
+
+            if (result === 'exists') {
+                toast('ℹ️ ' + currentHostForUi() + ' sudah ada di daftar', 3000);
+            } else {
+                toast('🛡 ' + currentHostForUi() + ' sekarang dijaga', 3000);
+            }
+
+            // Host ini sekarang dijaga -> pasang guard tanpa reload.
+            const nowGuarded = decideGuarded();
+            if (nowGuarded && !guarded) {
+                guarded = true;
+                installGuards();
+            }
+            syncAdsButton();
+        } catch (err) {
+            console.error('[vjg] daftar gagal:', err);
+            toast('❌ Gagal: ' + err.message, 4000);
+        } finally {
+            btn.classList.remove('is-busy');
+            syncAdsButton();
+        }
+    }
+
+    // UI diberi tahu kalau daftar berubah dari refresh background
+    onGuardChange = () => syncAdsButton();
+
+    /* ======================================================================
+       DRAG
+       ====================================================================== */
+
+    function makeDraggable(el) {
+        let isDragging = false;
+        let startX, startY, initialLeft, initialTop;
+        const IGNORE = '.jump-close-btn, .jump-toggle-back, .jump-switch-btn, .jump-ads-btn';
+
+        function startDrag(clientX, clientY) {
+            el.isCurrentlyDragging = true;
+            el.dataset.hasMoved = 'false';
+            el.style.bottom = '';
+            el.setAttribute('data-dragged', 'true');
+            startX = clientX;
+            startY = clientY;
+            initialLeft = el.offsetLeft;
+            initialTop = el.offsetTop;
+        }
+
+        function endDrag() {
+            isDragging = false;
+            setTimeout(() => { if (el) el.isCurrentlyDragging = false; }, 50);
+        }
+
+        el.addEventListener('mousedown', (e) => {
+            if (e.target.closest(IGNORE)) return;
+            e.stopPropagation();
+            isDragging = true;
+            startDrag(e.clientX, e.clientY);
+        });
+
+        el.addEventListener('mousemove', (e) => {
+            if (!isDragging) return;
+            e.stopPropagation();
+            e.preventDefault();
+            el.dataset.hasMoved = 'true';
+            el.style.left = (initialLeft + (e.clientX - startX)) + 'px';
+            el.style.top = (initialTop + (e.clientY - startY)) + 'px';
+            el.style.transform = 'none';
+        });
+
+        el.addEventListener('mouseup', (e) => {
+            if (!isDragging) return;
+            e.stopPropagation();
+            endDrag();
+        });
+
+        el.addEventListener('touchstart', (e) => {
+            if (e.target.closest(IGNORE)) return;
+            const t = e.touches[0];
+            isDragging = true;
+            startDrag(t.clientX, t.clientY);
+        }, { passive: false });
+
+        el.addEventListener('touchmove', (e) => {
+            if (!isDragging) return;
+            e.preventDefault();
+            const t = e.touches[0];
+            el.dataset.hasMoved = 'true';
+            el.style.left = (initialLeft + (t.clientX - startX)) + 'px';
+            el.style.top = (initialTop + (t.clientY - startY)) + 'px';
+            el.style.transform = 'none';
+        }, { passive: false });
+
+        el.addEventListener('touchend', (e) => {
+            if (!isDragging) return;
+            e.stopPropagation();
+            endDrag();
+        }, { passive: false });
+    }
+
+    function clampToBoundary(el) {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        const rect = el.getBoundingClientRect();
+
+        let left = parseFloat(el.style.left) || 20;
+        let top = parseFloat(el.style.top) || (h / 2 - 25);
+
+        left = Math.max(0, Math.min(left, Math.max(0, w - rect.width)));
+        top = Math.max(0, Math.min(top, Math.max(0, h - rect.height)));
+
+        el.style.left = left + 'px';
+        el.style.top = top + 'px';
+        el.style.transform = 'none';
+    }
+
+    /* ======================================================================
+       BUILD UI
+       ====================================================================== */
+
+    let muteBtnRef = null;
+    let speedBtnRef = null;
+    let rowJumpRef = null;
+    let rowVolRef = null;
+    let btnMinus30Ref = null;
+    let btnPlus30Ref = null;
+
+    function syncMuteButton(video) {
+        if (!muteBtnRef) return;
+        const muted = video ? !!video.muted : false;
+        muteBtnRef.classList.toggle('is-muted', muted);
+        muteBtnRef.title = muted ? 'Unmute' : 'Mute';
+    }
+
+    function makeButton(innerHTML, fn, title) {
+        const btn = document.createElement('button');
+        btn.innerHTML = innerHTML;
+        if (title) btn.title = title;
+        btn.onclick = (e) => {
+            e.stopPropagation();
+            if (globalControls && globalControls.dataset.hasMoved === 'true') return;
+            fn(btn);
+        };
+        return btn;
+    }
+
+    function applyMode() {
+        if (!rowJumpRef) return;
+
+        const minimal = currentMode === 2;
+        const full = currentMode === 1;
+
+        // baris volume hanya di mode Full
+        rowVolRef.style.display = full ? 'flex' : 'none';
+
+        // -30/+30 disembunyikan di mode minimal
+        if (btnMinus30Ref) btnMinus30Ref.style.display = minimal ? 'none' : 'flex';
+        if (btnPlus30Ref) btnPlus30Ref.style.display = minimal ? 'none' : 'flex';
+
+        const video = getActiveVideo();
+        syncMuteButton(video);
+        if (speedBtnRef) {
+            speedBtnRef.textContent = formatSpeed(video ? video.playbackRate : lastSpeed);
+        }
+    }
+
+    function initControls() {
+        if (globalControls) return globalControls;
+
+        const box = document.createElement('div');
+        box.className = 'jump-controls-left';
+        // Status panel (terbuka/tertutup) diingat antar reload.
+        if (GM_getValue('jumpHidden', '0') === '1') box.classList.add('hidden');
+        box.isCurrentlyDragging = false;
+        box.dataset.hasMoved = 'false';
+        makeDraggable(box);
+
+        /* CLOSE */
+        const closeBtn = document.createElement('button');
+        closeBtn.className = 'jump-close-btn';
+        closeBtn.textContent = '×';
+        closeBtn.title = 'Sembunyikan';
+        closeBtn.onclick = (e) => {
+            e.stopPropagation();
+            box.classList.add('hidden');
+            GM_setValue('jumpHidden', '1');
+        };
+        closeBtn.addEventListener('touchstart', e => e.stopPropagation(), { passive: false });
+        box.appendChild(closeBtn);
+
+        /* SWITCH MODE */
+        const switchBtn = document.createElement('button');
+        switchBtn.className = 'jump-switch-btn';
+        switchBtn.textContent = '⇄';
+        switchBtn.title = 'Ganti mode tombol';
+        switchBtn.onclick = (e) => {
+            e.stopPropagation();
+            currentMode = (currentMode + 1) % 3;
+            GM_setValue('jumpMode', String(currentMode));
+            applyMode();
+            const names = ['Standar', 'Full', 'Minimal'];
+            toast('Mode ' + names[currentMode], 1200);
+        };
+        switchBtn.addEventListener('touchstart', e => e.stopPropagation(), { passive: false });
+        box.appendChild(switchBtn);
+
+        /* REOPEN */
+        const toggleBack = document.createElement('div');
+        toggleBack.className = 'jump-toggle-back';
+        toggleBack.textContent = '▶';
+        toggleBack.title = 'Tampilkan kontrol';
+        toggleBack.onclick = (e) => {
+            e.stopPropagation();
+            box.classList.remove('hidden');
+            GM_setValue('jumpHidden', '0');
+        };
+        toggleBack.addEventListener('touchstart', e => e.stopPropagation(), { passive: false });
+        box.appendChild(toggleBack);
+
+        /* BARIS 1: ADS */
+        const rowAds = document.createElement('div');
+        rowAds.className = 'jump-row';
+
+        adsBtnRef = makeButton(
+            '<span class="ads-label">ADS</span>',
+            (btn) => onAdsClick(btn),
+            'Jaga situs ini'
+        );
+        adsBtnRef.classList.add('jump-ads-btn');
+        rowAds.appendChild(adsBtnRef);
+        box.appendChild(rowAds);
+
+        /* BARIS 2: playback */
+        rowJumpRef = document.createElement('div');
+        rowJumpRef.className = 'jump-row';
+
+        btnMinus30Ref = makeButton('-30', () => jump(-30), 'Mundur 30 detik');
+        const btnMinus5 = makeButton('-5', () => jump(-5), 'Mundur 5 detik');
+        const btnPlus5 = makeButton('+5', () => jump(5), 'Maju 5 detik');
+        btnPlus30Ref = makeButton('+30', () => jump(30), 'Maju 30 detik');
+
+        rowJumpRef.appendChild(btnMinus30Ref);
+        rowJumpRef.appendChild(btnMinus5);
+        rowJumpRef.appendChild(btnPlus5);
+        rowJumpRef.appendChild(btnPlus30Ref);
+        box.appendChild(rowJumpRef);
+
+        /* BARIS 3: volume + speed (mode Full) */
+        rowVolRef = document.createElement('div');
+        rowVolRef.className = 'jump-row';
+
+        const volDown = makeButton('♫-', () => changeVolume(-10), 'Volume -10%');
+        muteBtnRef = makeButton('♫', () => toggleMute(), 'Mute');
+        muteBtnRef.classList.add('jump-mute-btn');
+        const volUp = makeButton('♫+', () => changeVolume(10), 'Volume +10%');
+        speedBtnRef = makeButton(formatSpeed(lastSpeed), (btn) => cycleSpeed(btn), 'Kecepatan putar');
+
+        rowVolRef.appendChild(volDown);
+        rowVolRef.appendChild(muteBtnRef);
+        rowVolRef.appendChild(volUp);
+        rowVolRef.appendChild(speedBtnRef);
+        box.appendChild(rowVolRef);
+
+        globalControls = box;
+        applyMode();
+        syncAdsButton();
+
+        addFullscreenListener(() => setTimeout(() => updatePosition(), 150));
+
+        window.addEventListener('resize', () => {
+            setTimeout(() => {
+                if (globalControls && globalControls.hasAttribute('data-dragged') && !globalControls.isCurrentlyDragging) {
+                    clampToBoundary(globalControls);
+                }
+            }, 200);
+        });
+
+        return globalControls;
+    }
+
+    /* ======================================================================
+       ATTACH / DETACH
+       ====================================================================== */
+
+    function restoreParentPosition(parent) {
+        if (!parent) return;
+        const prev = parentPrevPosition.get(parent);
+        if (prev !== undefined) {
+            parent.style.position = prev;
+            parentPrevPosition.delete(parent);
+        }
+    }
+
+    function detach() {
+        if (!globalControls) return;
+        const parent = globalControls.parentElement;
+        if (parent) {
+            restoreParentPosition(parent);
+            parent.removeChild(globalControls);
+        }
+    }
+
+    function updatePosition() {
+        const video = getActiveVideo();
+        if (!video) return;
+
+        const fs = getFullscreenElement();
+        const target = fs || video.parentElement;
+        if (!target) return;
+
+        const container = initControls();
+        if (container.isCurrentlyDragging) return;
+
+        if (!fs) {
+            const currentPos = getComputedStyle(video.parentElement).position;
+            if (currentPos === 'static') {
+                parentPrevPosition.set(video.parentElement, video.parentElement.style.position || '');
+                video.parentElement.style.position = 'relative';
+            }
+        }
+
+        const isNew = container.parentElement !== target;
+
+        if (target.lastElementChild !== container) {
+            target.appendChild(container);
+        }
+
+        if (isNew) {
+            if (!container.hasAttribute('data-dragged')) {
+                container.style.left = '20px';
+                container.style.top = 'calc(50% - 25px)';
+                container.style.bottom = 'auto';
+            } else {
+                setTimeout(() => clampToBoundary(container), 50);
+            }
+        }
+    }
+
+    /* ======================================================================
+       LAZY LOOP
+       ====================================================================== */
+
+    let loopId = null;
+    let lastSeen = 0;
+
+    function reapplySpeed() {
+        if (!speedTouched && lastSpeed === 1) return;
+        const video = getActiveVideo();
+        if (!video) return;
+        if (Math.abs(video.playbackRate - lastSpeed) < 0.01) return;
+        applySpeed(video, lastSpeed);
+    }
+
+    function tick() {
+        if (document.hidden) return;
+
+        const video = getActiveVideo();
+
+        if (!video) {
+            if (lastSeen && Date.now() - lastSeen > 4000) stopLoop();
+            return;
+        }
+
+        lastSeen = Date.now();
+        updatePosition();
+        reapplySpeed();
+        syncMuteButton(video);
+    }
+
+    function startLoop() {
+        if (loopId) return;
+        lastSeen = Date.now();
+        loopId = setInterval(tick, 800);
+        tick();
+    }
+
+    function stopLoop() {
+        if (loopId) {
+            clearInterval(loopId);
+            loopId = null;
+        }
+        detach();
+        lastSeen = 0;
+    }
+
+    document.addEventListener('play', (e) => {
+        if (e.target && e.target.tagName === 'VIDEO') startLoop();
+    }, true);
+
+    document.addEventListener('loadedmetadata', (e) => {
+        if (e.target && e.target.tagName === 'VIDEO') startLoop();
+    }, true);
+
+    // Kalau situs sendiri mengubah rate, kita ambil alih lagi
+    document.addEventListener('ratechange', (e) => {
+        if (!e.target || e.target.tagName !== 'VIDEO') return;
+        if (!speedTouched && lastSpeed === 1) return;
+        if (Math.abs(e.target.playbackRate - lastSpeed) < 0.01) return;
+        applySpeed(e.target, lastSpeed);
+    }, true);
+
+    document.addEventListener('volumechange', (e) => {
+        if (!e.target || e.target.tagName !== 'VIDEO') return;
+        syncMuteButton(e.target);
+    }, true);
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) return;
+        if (getActiveVideo()) startLoop();
+    });
+
+    /* ======================================================================
+       KEYBOARD
+       ====================================================================== */
+
+    if (!window.dayVjgKeys) {
+        window.dayVjgKeys = true;
+
+        document.addEventListener('keydown', function (e) {
+            const t = e.target;
+            if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+            if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+
+            switch (e.key) {
+                case 'ArrowLeft': jump(-30); break;
+                case 'ArrowRight': jump(30); break;
+                case ',': jump(-5); break;
+                case '.': jump(5); break;
+                case '-': changeVolume(-10); break;
+                case '=': changeVolume(10); break;
+                case 'm': case 'M': toggleMute(); break;
+                default: return;
+            }
+        });
+    }
+
+    /* ======================================================================
+       STYLE
+       ====================================================================== */
+
+    const style = document.createElement('style');
+    style.textContent = `
+.jump-controls-left {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    flex-wrap: nowrap;
+    gap: 6px;
+    position: absolute;
+    left: 20px;
+    top: calc(50% - 25px);
+    bottom: auto;
+    transform: none;
+    z-index: 2147483647;
+    padding: 6px 8px;
+    border-radius: 14px;
+    background: rgba(0,0,0,0.15);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    cursor: grab;
+    overflow: visible;
+    box-sizing: border-box;
+    max-width: calc(100vw - 24px);
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+}
+
+.jump-controls-left:active { cursor: grabbing; }
+
+.jump-row {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 6px;
+    justify-content: center;
+}
+
+.jump-close-btn {
+    position: absolute;
+    top: -22px;
+    left: 8px;
+    background: rgba(0,0,0,0.55) !important;
+    color: #fff !important;
+    border: none;
+    border-radius: 6px !important;
+    width: 24px !important;
+    height: 24px !important;
+    min-width: 24px !important;
+    min-height: 24px !important;
+    padding: 0 !important;
+    font-size: 16px !important;
+    font-weight: bold;
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 2147483647;
+}
+
+.jump-close-btn:hover { background: rgba(255,77,77,.8) !important; }
+
+.jump-switch-btn {
+    position: absolute;
+    top: -22px;
+    right: 8px;
+    background: rgba(0,0,0,0.55) !important;
+    color: #fff !important;
+    border: none;
+    border-radius: 6px !important;
+    width: 24px !important;
+    height: 24px !important;
+    min-width: 24px !important;
+    min-height: 24px !important;
+    padding: 0 !important;
+    font-size: 13px !important;
+    font-weight: bold;
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 2147483647;
+}
+
+.jump-switch-btn:hover { background: rgba(255,255,255,.3) !important; }
+
+.jump-toggle-back {
+    display: none;
+    background: rgba(0,0,0,0.8);
+    color: #fff;
+    padding: 8px;
+    border-radius: 50%;
+    cursor: pointer;
+    font-size: 12px;
+    width: 20px;
+    height: 20px;
+    align-items: center;
+    justify-content: center;
+}
+
+.jump-controls-left.hidden {
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    padding: 0;
+    width: 35px;
+    height: 35px;
+}
+
+.jump-controls-left.hidden > * { display: none !important; }
+.jump-controls-left.hidden .jump-toggle-back { display: flex !important; }
+
+.jump-controls-left button {
+    flex-shrink: 0;
+    background: rgba(0,0,0,0.5);
+    border: none;
+    color: #fff;
+    border-radius: 12px;
+    padding: 8px 14px;
+    font-size: 17px;
+    cursor: pointer;
+    transition: background 0.2s, transform 0.15s;
+    min-width: 44px;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    -webkit-tap-highlight-color: transparent;
+    font-family: inherit;
+}
+
+.jump-controls-left button:hover { background: rgba(255,255,255,0.3); }
+.jump-controls-left button:active { background: rgba(255,255,255,0.5); transform: scale(0.95); }
+
+/* Tombol ADS: teks dicoret, monokrom, sama seperti ♫ */
+.jump-ads-btn .ads-label {
+    text-decoration: line-through;
+    text-decoration-thickness: 2px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    font-size: 14px;
+}
+
+.jump-ads-btn.is-guarded {
+    background: rgba(31,143,78,0.9) !important;
+    cursor: default;
+    pointer-events: none;
+    opacity: 1;
+}
+
+.jump-ads-btn.is-busy { opacity: .6; }
+
+/* Tombol mute: ♫ dicoret saat aktif */
+.jump-mute-btn.is-muted { text-decoration: line-through; text-decoration-thickness: 2px; opacity: .75; }
+
+@media (max-width: 768px) {
+    .jump-controls-left { left: 8px; gap: 5px; padding: 4px 6px; }
+    .jump-row { gap: 5px; }
+    .jump-controls-left button {
+        padding: 6px 9px; font-size: 13px;
+        min-width: 38px; min-height: 38px; border-radius: 9px;
+    }
+    .jump-close-btn, .jump-switch-btn {
+        top: -20px;
+        width: 20px !important; height: 20px !important;
+        min-width: 20px !important; min-height: 20px !important;
+        font-size: 12px !important;
+    }
+    .jump-close-btn { left: 4px; }
+    .jump-switch-btn { right: 4px; }
+    .jump-ads-btn .ads-label { font-size: 12px; }
+}
+`;
+
+    (document.head || document.documentElement).appendChild(style);
+
+    /* ======================================================================
+       INIT UI
+       ====================================================================== */
+
+    function boot() {
+        if (getActiveVideo()) startLoop();
+        // Panel dibuat lebih awal supaya tombol ADS langsung kelihatan
+        // walau video baru muncul belakangan.
+        if (!document.body) return;
+        const box = initControls();
+        document.body.appendChild(box);
+        applyMode();
+        syncAdsButton();
+    }
+
+    if (document.body) {
+        boot();
+    } else {
+        document.addEventListener('DOMContentLoaded', boot, { once: true });
+    }
+
+})();
