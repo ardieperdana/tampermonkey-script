@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         #day Universal Video Jump
 // @namespace    jump5s
-// @version      9.3
+// @version      11.0
 // @icon         https://images.icon-icons.com/1094/PNG/512/fastforward1_78486.png
 // @updateURL    https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/universalvideojump.user.js
 // @downloadURL  https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/universalvideojump.user.js
@@ -9,8 +9,8 @@
 // @grant        GM_setValue
 // @grant        GM_getValue
 // @grant        GM_xmlhttpRequest
-// @connect      identitytoolkit.googleapis.com
 // @connect      test-36da0.firebaseio.com
+// @connect      identitytoolkit.googleapis.com
 // @run-at       document-idle
 // @all-frames   true
 // ==/UserScript==
@@ -19,27 +19,28 @@
     'use strict';
 
     /* =======================================================
-       KONFIGURASI NOTE
+       KONFIGURASI
        =======================================================
+       1. Tombol jump (-30/-5/+5/+30 + volume).
+       2. Tombol "ads dicoret": daftarkan hostname halaman ini ke
+          Firebase path adBlockDomains/ supaya situs itu dijaga
+          redirectguard.user.js.
 
-       Default: note disimpan LOKAL (GM_setValue). Tidak ada data
-       yang dikirim ke internet, dan tidak ada yang bisa membaca
-       note kamu.
-
-       Kalau mau cloud: satu project untuk semua tool di mesin ini,
-       Anonymous auth aktif, isi apiKey & dbUrl di bawah.
-       JANGAN pakai database publik terbuka seperti sebelumnya.
+       Kalau FIREBASE kosong -> tombol ads dicoret masih jalan
+       (simpan lokal GM_setValue), redirectguard baca lokal juga.
        ======================================================= */
 
     const FIREBASE = {
         apiKey: 'AIzaSyBEsFzzLnEJdOQLqlFyE3yqIJD69WIs32k',
         dbUrl: 'https://test-36da0.firebaseio.com',
-        pathVideos: 'videos',
-        pathBlockedDomains: 'blockedDomains'
+        pathAdBlockDomains: 'adBlockDomains'
     };
 
-    const NOTES_CLOUD = !!(FIREBASE.apiKey && FIREBASE.dbUrl);
-    const NOTES_LOCAL_KEY = 'dayVideoNotes';
+    const CLOUD = !!(FIREBASE.apiKey && FIREBASE.dbUrl);
+
+    const LIST_URL = FIREBASE.dbUrl + '/' + FIREBASE.pathAdBlockDomains + '.json';
+
+    const LOCAL_KEY = 'dayAdBlockDomains';
 
     /* =======================================================
        DETEKSI DEVICE
@@ -77,7 +78,7 @@
 
     let globalControls = null;
 
-    // Mode 0: Bookmark, Vol, -30, -5, +5, +30
+    // Mode 0: ads-guard, Vol, -30, -5, +5, +30
     // Mode 1: -5 & +5
     // Mode 2: -30, -5, +5, +30
     let currentMode = parseInt(GM_getValue('jumpMode', '0'), 10) || 0;
@@ -168,7 +169,6 @@
     function changeVolume(delta) {
         const video = getActiveVideo();
         if (!video) return;
-
         try {
             const v = Math.max(0, Math.min(1, video.volume + (delta / 100)));
             video.volume = v;
@@ -178,25 +178,31 @@
     }
 
     /* =======================================================
-       NOTES
+       AD-BLOCK REGISTRY (Firebase: adBlockDomains/)
+       Isinya daftar SITUS YANG DIJAGA, bukan domain iklan.
+       redirectguard.user.js baca path ini untuk tahu situs mana
+       yang harus aktif.
        ======================================================= */
 
-    function readLocalNotes() {
+    const safeKey = (domain) => domain.replace(/\./g, '_');
+
+    const normalizeDomain = (input) => {
+        if (!input) return null;
+        let s = String(input).trim().toLowerCase();
+        if (!s) return null;
+        if (!s.includes('://')) s = 'https://' + s;
         try {
-            const arr = JSON.parse(GM_getValue(NOTES_LOCAL_KEY, '[]'));
-            return Array.isArray(arr) ? arr : [];
+            const u = new URL(s);
+            if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+            const h = u.hostname.toLowerCase().replace(/\.$/, '').replace(/^www\./, '');
+            if (!h) return null;
+            const isIPv4 = /^\d{1,3}(\.\d{1,3}){3}$/.test(h);
+            if (!isIPv4 && !/^[a-z0-9][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*)*\.[a-z]{2,}$/.test(h)) return null;
+            return h;
         } catch {
-            return [];
+            return null;
         }
-    }
-
-    function pushLocalNote(payload) {
-        const arr = readLocalNotes();
-        arr.push(payload);
-        GM_setValue(NOTES_LOCAL_KEY, JSON.stringify(arr));
-    }
-
-    let notesToken = null;
+    };
 
     function gmRequest(opts) {
         return new Promise((resolve, reject) => {
@@ -210,83 +216,116 @@
         });
     }
 
-    async function getNotesToken() {
-        if (notesToken) return notesToken;
-        const cached = GM_getValue('dayNotesToken', null);
-        if (cached && cached.exp > Date.now() + 60000) {
-            notesToken = cached.token;
-            return notesToken;
+    // Anonymous auth (Firebase). Token di-cache 1 jam.
+    let tokenPromise = null;
+
+    async function getIdToken() {
+        if (!CLOUD) return null;
+
+        const cached = GM_getValue('dayFbToken', null);
+        if (cached && cached.token && cached.exp > Date.now() + 60000) {
+            return cached.token;
         }
-        const r = await gmRequest({
-            method: 'POST',
-            url: 'https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + FIREBASE.apiKey,
-            data: JSON.stringify({ returnSecureToken: true }),
-            headers: { 'Content-Type': 'application/json' }
-        });
-        if (r.status !== 200) throw new Error('auth gagal (HTTP ' + r.status + ')');
-        const j = JSON.parse(r.responseText);
-        const ttl = (parseInt(j.expiresIn || '3600', 10) - 120) * 1000;
-        GM_setValue('dayNotesToken', { token: j.idToken, exp: Date.now() + ttl });
-        notesToken = j.idToken;
-        return notesToken;
+        if (tokenPromise) return tokenPromise;
+
+        tokenPromise = (async () => {
+            const r = await gmRequest({
+                method: 'POST',
+                url: 'https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + FIREBASE.apiKey,
+                data: JSON.stringify({ returnSecureToken: true }),
+                headers: { 'Content-Type': 'application/json' }
+            });
+            if (r.status !== 200) throw new Error('Auth Firebase gagal (HTTP ' + r.status + ')');
+            const j = JSON.parse(r.responseText);
+            const ttl = (parseInt(j.expiresIn || '3600', 10) - 120) * 1000;
+            GM_setValue('dayFbToken', { token: j.idToken, exp: Date.now() + ttl });
+            return j.idToken;
+        })();
+
+        try {
+            return await tokenPromise;
+        } finally {
+            tokenPromise = null;
+        }
     }
 
-    async function pushCloudNote(payload) {
-        const token = await getNotesToken();
-        const r = await gmRequest({
-            method: 'POST',
-            url: FIREBASE.dbUrl + '/' + FIREBASE.pathVideos + '.json?auth=' + encodeURIComponent(token),
-            data: JSON.stringify(payload),
-            headers: { 'Content-Type': 'application/json' }
-        });
-        if (r.status !== 200) throw new Error('HTTP ' + r.status);
-        return true;
+    // --- lokal ---
+    function localList() {
+        try {
+            const arr = JSON.parse(GM_getValue(LOCAL_KEY, '[]'));
+            return Array.isArray(arr) ? arr : [];
+        } catch {
+            return [];
+        }
     }
 
-    async function saveToNotes(btn) {
-        const video = getActiveVideo();
-        const wasPlaying = !!(video && !video.paused);
+    function localSave(arr) {
+        GM_setValue(LOCAL_KEY, JSON.stringify(arr));
+    }
 
-        if (wasPlaying) video.pause();
+    // --- daftar (untuk cek "sudah ada") ---
+    async function getList() {
+        if (!CLOUD) return localList();
 
-        const restore = () => { if (wasPlaying) video.play().catch(() => {}); };
+        const token = await getIdToken();
+        const r = await gmRequest({
+            method: 'GET',
+            url: LIST_URL + '?auth=' + encodeURIComponent(token)
+        });
+        if (r.status !== 200) throw new Error('Baca daftar gagal (HTTP ' + r.status + ')');
+        const data = JSON.parse(r.responseText || 'null');
+        return data ? Object.values(data).filter(v => typeof v === 'string') : [];
+    }
 
-        const defaultTitle = document.title || 'Video Bagus';
-        const currentUrl = location.href;
-
-        const userTitle = prompt('📝 Judul Note:', defaultTitle);
-        if (userTitle === null || !userTitle.trim()) return restore();
-
-        const userContent = prompt('🔗 Isi Note (Link):', currentUrl);
-        if (userContent === null) return restore();
-
-        restore();
-
-        const payload = {
-            title: userTitle.trim(),
-            content: userContent,
-            timestamp: new Date().toISOString(),
-            type: 'tampermonkey_video'
-        };
+    // --- tambah hostname halaman ini ---
+    async function addCurrentSite(btn) {
+        const clean = normalizeDomain(hostname);
+        if (!clean) {
+            toast('❌ Hostname tidak valid: ' + hostname);
+            return;
+        }
 
         const originalText = btn.innerText;
         btn.innerText = '⏳';
+        btn.style.pointerEvents = 'none';
 
         try {
-            pushLocalNote(payload);
+            const list = await getList();
 
-            if (NOTES_CLOUD) {
-                await pushCloudNote(payload);
+            if (list.includes(clean)) {
+                btn.innerText = 'ℹ️';
+                toast('ℹ️ ' + clean + ' sudah ada di daftar');
+                return;
             }
 
-            btn.innerText = '✅';
-            toast(NOTES_CLOUD ? '✅ Note disimpan (lokal + cloud)' : '✅ Note disimpan');
+            if (!CLOUD) {
+                list.push(clean);
+                localSave(list);
+                btn.innerText = '✅';
+                toast('✅ ' + clean + ' dijaga (lokal)');
+                return;
+            }
 
+            const token = await getIdToken();
+            const r = await gmRequest({
+                method: 'PUT',
+                url: FIREBASE.dbUrl + '/' + FIREBASE.pathAdBlockDomains + '/' + safeKey(clean) + '.json?auth=' + encodeURIComponent(token),
+                data: JSON.stringify(clean),
+                headers: { 'Content-Type': 'application/json' }
+            });
+            if (r.status !== 200) throw new Error('Tulis Firebase gagal (HTTP ' + r.status + ')');
+
+            btn.innerText = '✅';
+            toast('🛡 ' + clean + ' dijaga redirectguard');
         } catch (err) {
+            console.error('[Jump] addCurrentSite gagal:', err);
             btn.innerText = '⚠️';
-            toast('⚠️ Tersimpan lokal, cloud gagal: ' + err.message, 4000);
+            toast('❌ Gagal: ' + err.message, 4000);
         } finally {
-            setTimeout(() => { btn.innerText = originalText; }, 2000);
+            setTimeout(() => {
+                btn.innerText = originalText;
+                btn.style.pointerEvents = '';
+            }, 2000);
         }
     }
 
@@ -297,7 +336,6 @@
     function makeDraggable(el) {
         let isDragging = false;
         let startX, startY, initialLeft, initialTop;
-
         const IGNORE = '.jump-close-btn, .jump-toggle-back, .jump-switch-btn';
 
         function startDrag(clientX, clientY) {
@@ -323,83 +361,58 @@
             startDrag(e.clientX, e.clientY);
         });
 
-        document.addEventListener('mousemove', (e) => {
+        el.addEventListener('mousemove', (e) => {
             if (!isDragging) return;
             e.stopPropagation();
+            e.preventDefault();
+            el.dataset.hasMoved = 'true';
+            el.style.left = (initialLeft + (e.clientX - startX)) + 'px';
+            el.style.top = (initialTop + (e.clientY - startY)) + 'px';
+            el.style.transform = 'none';
+        });
 
-            const dx = e.clientX - startX;
-            const dy = e.clientY - startY;
-
-            if (Math.abs(dx) > 5 || Math.abs(dy) > 5) {
-                el.dataset.hasMoved = 'true';
-                el.style.left = (initialLeft + dx) + 'px';
-                el.style.top = (initialTop + dy) + 'px';
-                el.style.transform = 'none';
-            }
-        }, { capture: true });
-
-        document.addEventListener('mouseup', (e) => {
+        el.addEventListener('mouseup', (e) => {
             if (!isDragging) return;
             e.stopPropagation();
             endDrag();
-        }, { capture: true });
+        });
 
+        // TOUCH
         el.addEventListener('touchstart', (e) => {
             if (e.target.closest(IGNORE)) return;
-            e.stopPropagation();
-            isDragging = true;
             const t = e.touches[0];
+            isDragging = true;
             startDrag(t.clientX, t.clientY);
         }, { passive: false });
 
-        document.addEventListener('touchmove', (e) => {
+        el.addEventListener('touchmove', (e) => {
             if (!isDragging) return;
-            e.stopPropagation();
-            e.stopImmediatePropagation();
-
+            e.preventDefault();
             const t = e.touches[0];
-            const dx = t.clientX - startX;
-            const dy = t.clientY - startY;
+            el.dataset.hasMoved = 'true';
+            el.style.left = (initialLeft + (t.clientX - startX)) + 'px';
+            el.style.top = (initialTop + (t.clientY - startY)) + 'px';
+            el.style.transform = 'none';
+        }, { passive: false });
 
-            if (Math.abs(dx) > 5 || Math.abs(dy) > 5) {
-                el.dataset.hasMoved = 'true';
-                if (e.cancelable) e.preventDefault();
-                el.style.left = (initialLeft + dx) + 'px';
-                el.style.top = (initialTop + dy) + 'px';
-                el.style.transform = 'none';
-            }
-        }, { passive: false, capture: true });
-
-        document.addEventListener('touchend', (e) => {
+        el.addEventListener('touchend', (e) => {
             if (!isDragging) return;
             e.stopPropagation();
-            e.stopImmediatePropagation();
             endDrag();
-        }, { capture: true });
+        }, { passive: false });
     }
 
-    /* =======================================================
-       CLAMP
-       ======================================================= */
-
     function clampToBoundary(el) {
-        if (!el || !el.parentElement) return;
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        const rect = el.getBoundingClientRect();
 
-        const parent = el.parentElement;
-        const pW = parent.clientWidth || window.innerWidth;
-        const pH = parent.clientHeight || window.innerHeight;
+        let left = parseFloat(el.style.left) || 20;
+        let top = parseFloat(el.style.top) || (h / 2 - 25);
 
-        if (pW === 0 || pH === 0) return;
+        left = Math.max(0, Math.min(left, w - rect.width));
+        top = Math.max(0, Math.min(top, h - rect.height));
 
-        let left = el.offsetLeft;
-        let top = el.offsetTop;
-
-        if (left < 0) left = 4;
-        if (top < 0) top = 4;
-        if (left + el.offsetWidth > pW) left = pW - el.offsetWidth - 4;
-        if (top + el.offsetHeight > pH) top = pH - el.offsetHeight - 4;
-
-        el.style.bottom = '';
         el.style.left = left + 'px';
         el.style.top = top + 'px';
         el.style.transform = 'none';
@@ -415,7 +428,6 @@
         const box = document.createElement('div');
         box.className = 'jump-controls-left';
         if (!isMobile) box.classList.add('hidden');
-
         box.isCurrentlyDragging = false;
         box.dataset.hasMoved = 'false';
         makeDraggable(box);
@@ -454,7 +466,7 @@
 
         function makeButton(label, fn, val) {
             const btn = document.createElement('button');
-            btn.innerText = label;
+            btn.innerHTML = label;
             if (val !== undefined) btn.dataset.val = String(val);
             btn.onclick = (e) => {
                 e.stopPropagation();
@@ -464,8 +476,15 @@
             return btn;
         }
 
+        // Ikon "ads dicoret": teks ADS + garis coret (SVG biar tajam di semua ukuran)
+        const ADS_ICON = `<svg viewBox="0 0 40 20" width="34" height="17" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <text x="20" y="14.5" text-anchor="middle" font-family="Arial Black, Arial, sans-serif"
+                  font-size="13" font-weight="900" fill="#ffffff" letter-spacing="0.5">ADS</text>
+            <line x1="2" y1="17.5" x2="38" y2="2.5" stroke="#ff4d4d" stroke-width="2.6" stroke-linecap="round"/>
+        </svg>`;
+
         const rowTopDefs = [
-            { label: '✎', fn: (btn) => saveToNotes(btn) },
+            { label: ADS_ICON, fn: (btn) => addCurrentSite(btn), title: 'Jaga situs ini (redirectguard)' },
             { label: '♫-', fn: () => changeVolume(-10) },
             { label: '♫+', fn: () => changeVolume(10) }
         ];
@@ -479,7 +498,11 @@
 
         const rowTop = document.createElement('div');
         rowTop.className = 'jump-row';
-        rowTopDefs.forEach(d => rowTop.appendChild(makeButton(d.label, d.fn)));
+        rowTopDefs.forEach(d => {
+            const b = makeButton(d.label, d.fn);
+            if (d.title) b.title = d.title;
+            rowTop.appendChild(b);
+        });
         box.appendChild(rowTop);
 
         const rowBot = document.createElement('div');

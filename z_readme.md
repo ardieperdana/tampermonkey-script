@@ -16,10 +16,10 @@ Semua `@namespace` yang menunjuk GitHub memakai `https://github.com/ardieperdana
 | `4play.to-quick.user.js` | 8.0 | Auto-komentar + anti-adblock untuk 4play.to |
 | `heavenlydistrict-quick.user.js` | 6.0 | Auto-komentar + auto-like + anti-adblock |
 | `instmod-redirect.user.js` | 1.1 | Redirect `instmod.com` → `instamod.app` |
-| `redirectguard.user.js` | 1.2 | Blokir redirect iklan + popunder di player video (`aaceimg`/`acezimg` dkk) |
+| `redirectguard.user.js` | 2.0 | Blokir redirect iklan + popunder di situs yang terdaftar di Firebase `adBlockDomains/` |
 | `subautoextract.user.js` | 1.5 | Ekstrak subtitle dari Subsource/SubDL tanpa ZIP |
-| `twitterdomainguard.user.js` | 4.4 | Blokir domain "gocek" dari X/Twitter |
-| `universalvideojump.user.js` | 9.3 | Tombol lompat video −30/−5/+5/+30 detik |
+| `twitterdomainguard.user.js` | 4.6 | Blokir domain "gocek" dari X/Twitter |
+| `universalvideojump.user.js` | 11.0 | Tombol lompat video, volume, dan tombol "ADS dicoret" untuk mendaftarkan situs ke `redirectguard` |
 | `yt-ytmusic-premium.user.js` | 3.2 | Logo premium di YouTube & YouTube Music |
 
 ## Auto-update & notifikasi
@@ -123,14 +123,23 @@ dengan nama sama, hapus yang lama sekali saja.
   `NEVER_BLOCK` — tidak akan pernah ikut ter-block.
 - `highlight()` hanya memindai node baru (debounce 300 ms), bukan seluruh
   timeline tiap mutasi.
-- `alert()` diganti toast; input domain bisa multiple (pisah koma).
-- Tombol **⬆ Paste list** untuk import daftar domain manual — menerima teks
-  dipisah koma/baris baru, JSON export Firebase, maupun shallow export.
-  Ini yang dipakai kalau database sudah dikunci (atau tidak mau cloud sama
-  sekali).
-- `@connect` diperbaiki ke `test-36da0.firebaseio.com`. Sebelumnya masih
-  `shitlink-517a6-...` (sisa project lama) → `GM_xmlhttpRequest` ke database
-  baru akan diblokir Tampermonkey karena domain tidak ada di `@connect`.
+- `alert()` diganti toast; input domain bisa multiple (pisah koma/spasi/titik-koma,
+  otomatis di-dedupe).
+- Tombol **⬆ Paste list** dihapus di 4.6 — daftar sekarang di cloud, jadi
+  import manual bukan lagi jalur masuk.
+
+### `twitterdomainguard` → 4.6
+- Tombol hijau **Unblock**: menghapus semua domain yang sedang memblokir link
+  di halaman itu, lalu mengembalikan `href` / `style` / `title` / `aria` asli.
+  Tombol cuma muncul kalau ada minimal satu link terblokir.
+- `history.pushState` / `replaceState` / `popstate` dipantau, jadi tombol ikut
+  update saat navigasi SPA, bukan cuma saat halaman dimuat penuh.
+- `removeDomain()` mengirim `DELETE` ke Firebase (atau menghapus dari
+  penyimpanan lokal saat mode lokal).
+- Dihapus: **⬆ Paste list** dan `parseImport()`.
+- `@connect` sudah ke `test-36da0.firebaseio.com` (sebelumnya
+  `shitlink-517a6-...`, sisa project lama → `GM_xmlhttpRequest` diblokir
+  Tampermonkey).
 
 ### `universalvideojump` → 9.3
 - **Loop hanya hidup kalau ada video.** Dulu `setInterval(800)` jalan terus
@@ -147,6 +156,39 @@ dengan nama sama, hapus yang lama sekali saja.
   Sebelumnya dua jenis data itu nyampur di satu node `notes/` dan web app
   harus menebak dari field `type`.
 - Mode tombol (−5/+5, semua, dll) sekarang tersimpan antar reload.
+
+### `universalvideojump` → 11.0
+- **Fitur note dihapus total.** Tombol ✎, prompt judul/link,
+  `pushLocalNote` / `pushCloudNote`, config `SYNC`, dan
+  `@connect daysignature.my.id` semuanya dibuang. Catatan sekarang hanya di
+  notes web app (`/var/www/html/apps/notes`, MySQL).
+- **Tombol baru "ADS dicoret"** (tombol pertama baris atas, SVG inline supaya
+  tetap tajam di semua ukuran & tema). Sekali klik, hostname halaman yang
+  sedang dibuka ditulis ke Firebase `adBlockDomains/` — daftar yang dibaca
+  `redirectguard`. Toast memberi tahu kalau situsnya sudah terdaftar.
+- Tombol lompat, volume, ganti mode, drag, re-attach fullscreen, dan loop
+  video lazy dari 9.3 tetap ada.
+
+### `redirectguard` → 2.0
+- **`@match` per situs dihapus.** Sekarang jalan di semua situs
+  (`@match *://*/*`) tapi hanya aktif kalau hostname ada di Firebase
+  `adBlockDomains/`. Daftarkan situs lewat tombol "ADS dicoret" di
+  `universalvideojump`.
+- Daftar di-cache di `GM_setValue` (`dayAdBlockCache`: 1 jam kalau host sedang
+  dijaga, 5 menit kalau belum) supaya keputusan bisa diambil **sinkron** di
+  `document-start`; refresh Firebase di background bisa menyalakan atau
+  mematikan guard setelahnya.
+- Semua guard sekarang mengecek flag `guarded` saat dipanggil, jadi
+  `window.open` yang ditimpa, patch `addEventListener`, dan lainnya tidak
+  berefek di situs yang tidak ada di daftar.
+- Set mute dinamis (`nowMuted`): `timeupdate`/`ended` hanya ditelan saat host
+  sedang dijaga; properti `on<event>` tetap meneruskan ke getter/setter asli
+  kalau tidak dijaga.
+- `SEED_HOSTS` menjaga `aaceimg.com` / `acezimg.com` / `slicedrive.my.id` /
+  `slicedrive.cloud` kalau daftar Firebase belum bisa dibaca.
+- Di dalam situs yang dijaga, semua origin lain tetap diblokir; Back/Forward
+  tidak diganggu.
+- Utilitas: `tools/seed-adblock.mjs` untuk menulis daftar guard ke Firebase.
 
 ### `redirectguard` → 1.2 (baru)
 
@@ -214,10 +256,12 @@ Semua tool memakai **satu** Firebase project, dipisah per path:
 | `notes/` | notes web app (`/var/www/html/apps/notes`) | catatan manual (`type: manual_note`) |
 | `videos/` | `universalvideojump` + notes web app (tab Video) | link video (`type: tampermonkey_video`) |
 | `blockedDomains/` | `twitterdomainguard` | daftar domain yang diblokir |
+| `adBlockDomains/` | `universalvideojump` (tulis) + `redirectguard` (baca) | daftar situs yang harus dijaga `redirectguard` |
 
 Catatan: `test-36da0` adalah **project ID** Firebase — permanen, tidak bisa
 di-rename. Yang bisa diganti bebas adalah nama **path** di atas (`notes/`,
-`videos/`, `blockedDomains/`), karena itu cuma key di dalam database.
+`videos/`, `blockedDomains/`, `adBlockDomains/`), karena itu cuma key di dalam
+database.
 
 Langkah:
 
@@ -248,8 +292,9 @@ Langkah:
 > Kalau itu mengganggu, pakai mode lokal (kosongkan `apiKey`).
 
 Kalau tidak mau cloud sama sekali: biarkan `apiKey`/`dbUrl` kosong. Kedua
-script jalan 100% lokal, dan daftar domain bisa dimasukkan lewat tombol
-**⬆ Paste list**.
+script jalan 100% lokal (`GM_setValue`): `universalvideojump` menulis daftar
+guard ke `dayAdBlockDomains`, dan `redirectguard` membaca key yang sama — tidak
+ada data keluar dari perangkat.
 
 **Catatan jujur:** karena userscript ini publik, API key juga ikut publik.
 Dengan anonymous auth, siapa pun yang memakai script ini *tetap* bisa menulis

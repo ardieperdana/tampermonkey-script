@@ -15,10 +15,10 @@ The full Indonesian notes live in [`z_readme.md`](z_readme.md) (named with a
 | `4play.to-quick.user.js` | 8.0 | Auto-comment + anti-adblock for 4play.to |
 | `heavenlydistrict-quick.user.js` | 6.0 | Auto-comment + auto-like + anti-adblock |
 | `instmod-redirect.user.js` | 1.1 | Redirects `instmod.com` → `instamod.app` |
-| `redirectguard.user.js` | 1.3 | Blocks ad redirects + popunders on video players (`aaceimg`/`acezimg` etc.) |
+| `redirectguard.user.js` | 2.0 | Blocks ad redirects + popunders on sites registered in Firebase `adBlockDomains/` |
 | `subautoextract.user.js` | 1.5 | Extracts subtitles from Subsource/SubDL without ZIP |
-| `twitterdomainguard.user.js` | 4.4 | Blocks "gocek" domains from X/Twitter |
-| `universalvideojump.user.js` | 9.3 | Video jump buttons −30/−5/+5/+30 seconds |
+| `twitterdomainguard.user.js` | 4.6 | Blocks "gocek" domains from X/Twitter |
+| `universalvideojump.user.js` | 11.0 | Video jump buttons, volume, and an "ADS crossed out" button that registers the current site for `redirectguard` |
 | `yt-ytmusic-premium.user.js` | 3.2 | Premium logo on YouTube & YouTube Music |
 
 ## Auto-update & notifications
@@ -128,11 +128,18 @@ with the same name after updating, just delete the old one once.
 - `highlight()` only scans new nodes (300 ms debounce), not the whole timeline
   on every mutation.
 - `alert()` replaced with a toast; the domain input accepts multiple values
-  (comma separated).
-- **⬆ Paste list** button imports a manual domain list — it accepts
-  comma/newline separated text, Firebase JSON exports, and shallow exports.
-  This is the way in when the database is locked (or when you do not want the
-  cloud at all).
+  (comma/space/semicolon separated, deduplicated).
+- **⬆ Paste list** button was removed in 4.6 — the list is cloud-backed now, so
+  a manual import is no longer the way in.
+### `twitterdomainguard` → 4.6
+- New green **Unblock** button: removes every domain currently blocking a link
+  on the page and restores the original `href` / `style` / `title` / `aria`.
+  It only shows on pages that have at least one blocked link.
+- Hooks `history.pushState` / `replaceState` / `popstate` so the button updates
+  on SPA navigations, not just full loads.
+- `removeDomain()` writes a `DELETE` to Firebase (or removes it from local
+  storage in local mode).
+- Removed: **⬆ Paste list** (manual import) and its `parseImport()`.
 - `@connect` fixed to `test-36da0.firebaseio.com`. It used to point at
   `shitlink-517a6-...` (leftover from the old project) → `GM_xmlhttpRequest`
   to the new database would be blocked by Tampermonkey because the domain was
@@ -155,6 +162,39 @@ with the same name after updating, just delete the old one once.
   Previously both kinds of data were mixed in one `notes/` node and the web app
   had to guess from the `type` field.
 - Button mode (−5/+5, all, etc.) now persists across reloads.
+
+### `universalvideojump` → 11.0
+- **Notes feature removed entirely.** The ✎ button, the title/link prompts,
+  `pushLocalNote` / `pushCloudNote`, the `SYNC` config and its
+  `@connect daysignature.my.id` are gone. Notes live only in the notes web app
+  (`/var/www/html/apps/notes`, MySQL).
+- **New "ADS crossed out" button** (first button of the top row, inline SVG so
+  it stays sharp at any size and on any theme). One click writes the current
+  page's hostname to Firebase `adBlockDomains/`, which is the list
+  `redirectguard` reads. Toast tells you if the site was already there.
+- Keeps the jump buttons, volume, mode switch, drag, fullscreen re-attach and
+  the lazy video loop from 9.3.
+
+### `redirectguard` → 2.0
+- **No more hardcoded `@match` per site.** It now runs on every site
+  (`@match *://*/*`) but only activates when the hostname is in Firebase
+  `adBlockDomains/`. Register sites with the "ADS crossed out" button in
+  `universalvideojump`.
+- The list is cached in `GM_setValue` (`dayAdBlockCache`, 1 h when the host is
+  guarded / 5 min otherwise) so the decision can be made **synchronously** at
+  `document-start`; a background Firebase refresh can switch the guard on or
+  off afterwards.
+- Every guard now checks the `guarded` flag at call time, so overridden
+  `window.open`, the `addEventListener` patch and the rest are inert on sites
+  that are not in the list.
+- Mute set is dynamic (`nowMuted`): `timeupdate`/`ended` are only swallowed
+  while the host is guarded, and the `on<event>` properties forward to the
+  native getter/setter otherwise.
+- `SEED_HOSTS` keeps `aaceimg.com` / `acezimg.com` / `slicedrive.my.id` /
+  `slicedrive.cloud` guarded if the Firebase list cannot be read yet.
+- Still blocks every foreign origin inside a guarded site; Back/Forward is
+  untouched.
+- Utility: `tools/seed-adblock.mjs` writes the existing guard list to Firebase.
 
 ### `redirectguard` → 1.2 (new)
 
@@ -224,10 +264,12 @@ Every tool uses **one** Firebase project, split by path:
 | `notes/` | notes web app (`/var/www/html/apps/notes`) | manual notes (`type: manual_note`) |
 | `videos/` | `universalvideojump` + notes web app (Video tab) | video links (`type: tampermonkey_video`) |
 | `blockedDomains/` | `twitterdomainguard` | blocked domain list |
+| `adBlockDomains/` | `universalvideojump` (write) + `redirectguard` (read) | sites that `redirectguard` must guard |
 
 Note: `test-36da0` is a Firebase **project ID** — permanent, it cannot be
 renamed. What can be changed freely are the **path** names above (`notes/`,
-`videos/`, `blockedDomains/`), because those are just keys inside the database.
+`videos/`, `blockedDomains/`, `adBlockDomains/`), because those are just keys
+inside the database.
 
 Steps:
 
@@ -259,8 +301,9 @@ Steps:
 > bothers you, use local mode (leave `apiKey` empty).
 
 If you do not want the cloud at all: leave `apiKey`/`dbUrl` empty. Both scripts
-run 100% locally, and the domain list can be imported via the
-**⬆ Paste list** button.
+run 100% locally (`GM_setValue`): `universalvideojump` writes the guard list to
+`dayAdBlockDomains`, and `redirectguard` reads the same key — no data leaves the
+device.
 
 **Honest note:** because this userscript is public, the API key is public too.
 With anonymous auth, anyone using this script can *still* write to the allowed
