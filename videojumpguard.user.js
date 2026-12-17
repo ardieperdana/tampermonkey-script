@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         #day Video Jump + Guard
 // @namespace    jump5s
-// @version      1.3
+// @version      1.4
 // @icon         https://images.icon-icons.com/1094/PNG/512/fastforward1_78486.png
 // @updateURL    https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/videojumpguard.user.js
 // @downloadURL  https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/videojumpguard.user.js
@@ -27,11 +27,11 @@
 
    2. UI KONTROL VIDEO (di frame yang punya <video>)
       Tiga mode, bisa diganti tombol ⇄:
-        Mode 0 : ADS  |  -30 -5 +5 +30
+        Mode 0 : -30 -5 +5 +30 2x   (klik 2x = toggle, tahan = sementara)
         Mode 1 : ADS  |  -30 -5 +5 +30  |  ♫- ♫ ♫+ 1x
-        Mode 2 : ADS  |  -5 +5
+        Mode 2 : -5 +5
 
-      Tombol ADS:
+      Tombol ADS (hanya mode Full):
         - teks "ADS" dicoret (monokrom, gaya sama seperti ♫)
         - HIJAU + tidak bisa diklik kalau host ini sudah dijaga
         - klik = daftarkan hostname halaman ini ke adBlockDomains/
@@ -631,6 +631,33 @@
     let lastSpeed = parseFloat(GM_getValue('jumpSpeed', '1'));
     if (!SPEEDS.includes(lastSpeed)) lastSpeed = 1;
 
+    // Boost 2x khusus mode Standar:
+    //   boostOn    = hasil klik (toggle, tetap 2x sampai diklik lagi)
+    //   holdActive = sementara selama tombol 2x ditahan
+    let boostOn = false;
+    let holdActive = false;
+    // Kecepatan video sebelum boost pertama: dipakai untuk memulihkan
+    // "kecepatan normal" saat boost dimatikan/dilepas, jadi tidak menimpa
+    // lastSpeed milik mode Full.
+    let preBoostRate = null;
+    const BOOST_RATE = 2;
+    const isBoosted = () => boostOn || holdActive;
+    const beginBoost = () => {
+        const v = getActiveVideo();
+        if (!v) return;
+        if (preBoostRate === null && v.playbackRate !== BOOST_RATE) preBoostRate = v.playbackRate;
+        applySpeed(v, BOOST_RATE);
+    };
+    const endBoost = () => {
+        const v = getActiveVideo();
+        if (!v) return;
+        applySpeed(v, preBoostRate !== null ? preBoostRate : 1);
+        preBoostRate = null;
+    };
+    const quitBoost = () => {   // dipakai saat keluar mode Standar
+        endBoost();
+    };
+
     const parentPrevPosition = new WeakMap();
 
     /* ------------------------------- TOAST ------------------------------- */
@@ -789,6 +816,54 @@
         return (Number.isInteger(r) ? String(r) : String(r).replace(/0+$/, '').replace(/\.$/, '')) + 'x';
     }
 
+    /* ------------------------- BOOST 2x (mode Standar) ------------------------- */
+
+    // Klik = toggle, tahan = sementara. Klik yang muncul dari melepas tahan
+    // lama diabaikan sekali (suppressClick), lalu dibuang supaya klik biasa
+    // berikutnya tetap bisa toggle.
+    let suppressClick = false;
+
+    function refreshSpeed(force) {
+        const video = getActiveVideo();
+        if (!video) return;
+        if (isBoosted()) { beginBoost(); return; }
+        if (force) { endBoost(); return; }
+        if (boostOn) { beginBoost(); return; }
+        if (!speedTouched && lastSpeed === 1) return;
+        applySpeed(video, lastSpeed);
+    }
+
+    function syncBoost(btn) {
+        if (!btn) return;
+        btn.classList.toggle('is-boosted', isBoosted());
+        btn.classList.toggle('is-locked', boostOn && !holdActive);
+        btn.setAttribute('aria-pressed', boostOn ? 'true' : 'false');
+    }
+
+    function addHoldBoost(btn) {
+        let holdStart = 0;
+        const start = (e) => {
+            if (e.type === 'mousedown' && e.button !== 0) return;
+            holdStart = Date.now();
+            suppressClick = false;
+            holdActive = true;
+            refreshSpeed();
+            syncBoost(btn);
+        };
+        const end = () => {
+            if (!holdActive) return;
+            if (Date.now() - holdStart > 250) suppressClick = true;
+            holdActive = false;
+            if (boostOn) { refreshSpeed(); } else { endBoost(); }
+            syncBoost(btn);
+        };
+        btn.addEventListener('mousedown', start);
+        btn.addEventListener('touchstart', start, { passive: true });
+        ['mouseup', 'mouseleave', 'touchend', 'touchcancel'].forEach((t) => {
+            btn.addEventListener(t, end);
+        });
+    }
+
     /* --------------------------- ADS (guard) BUTTON --------------------------- */
 
     let adsBtnRef = null;
@@ -847,7 +922,7 @@
     function makeDraggable(el) {
         let isDragging = false;
         let startX, startY, initialLeft, initialTop;
-        const IGNORE = '.jump-close-btn, .jump-toggle-back, .jump-switch-btn, .jump-ads-btn';
+        const IGNORE = '.jump-close-btn, .jump-toggle-back, .jump-switch-btn, .jump-ads-btn, .jump-boost-btn';
 
         function startDrag(clientX, clientY) {
             el.isCurrentlyDragging = true;
@@ -934,6 +1009,7 @@
 
     let muteBtnRef = null;
     let speedBtnRef = null;
+    let boostBtnRef = null;
     let rowJumpRef = null;
     let rowAdsRef = null;
     let rowVolRef = null;
@@ -964,15 +1040,27 @@
 
         const minimal = currentMode === 2;
         const full = currentMode === 1;
+        const standard = currentMode === 0;
 
         // baris volume hanya di mode Full
         rowVolRef.style.display = full ? 'flex' : 'none';
-        // baris ADS disembunyikan di mode Minimal
-        if (rowAdsRef) rowAdsRef.style.display = minimal ? 'none' : 'flex';
+        // baris ADS hanya di mode Full
+        if (rowAdsRef) rowAdsRef.style.display = full ? 'flex' : 'none';
 
         // -30/+30 disembunyikan di mode minimal
         if (btnMinus30Ref) btnMinus30Ref.style.display = minimal ? 'none' : 'flex';
         if (btnPlus30Ref) btnPlus30Ref.style.display = minimal ? 'none' : 'flex';
+
+        // tombol 2x hanya di mode Standar
+        if (boostBtnRef) boostBtnRef.style.display = standard ? 'flex' : 'none';
+
+        // Keluar dari mode Standar = boost dimatikan, kecepatan dipulihkan.
+        if (!standard && isBoosted()) {
+            boostOn = false;
+            holdActive = false;
+            endBoost();
+            syncBoost(boostBtnRef);
+        }
 
         const video = getActiveVideo();
         syncMuteButton(video);
@@ -1064,10 +1152,24 @@
         const btnPlus5 = makeButton('+5', () => jump(5), 'Maju 5 detik');
         btnPlus30Ref = makeButton('+30', () => jump(30), 'Maju 30 detik');
 
+        // Tombol 2x: mode Standar. Klik = toggle (2x menyala/2x mati).
+        // Tahan = kecepatan 2x sementara, lepas = balik kecepatan normal.
+        boostBtnRef = makeButton('2x', () => {
+            // Lepas dari tahan lama memicu 'click' satu kali: buang dulu.
+            if (suppressClick) { suppressClick = false; return; }
+            boostOn = !boostOn;
+            if (boostOn) beginBoost(); else endBoost();
+            syncBoost(boostBtnRef);
+            toast(boostOn ? '2x' : '1x', 1000);
+        }, 'Klik: toggle 2x — Tahan: 2x sementara');
+        boostBtnRef.classList.add('jump-boost-btn');
+        addHoldBoost(boostBtnRef);
+
         rowJumpRef.appendChild(btnMinus30Ref);
         rowJumpRef.appendChild(btnMinus5);
         rowJumpRef.appendChild(btnPlus5);
         rowJumpRef.appendChild(btnPlus30Ref);
+        rowJumpRef.appendChild(boostBtnRef);
         box.appendChild(rowJumpRef);
 
         /* BARIS 3: volume + speed (mode Full) */
@@ -1169,6 +1271,11 @@
     let lastSeen = 0;
 
     function reapplySpeed() {
+        if (isBoosted()) {
+            const v = getActiveVideo();
+            if (v) applySpeed(v, BOOST_RATE);
+            return;
+        }
         if (!speedTouched && lastSpeed === 1) return;
         const video = getActiveVideo();
         if (!video) return;
@@ -1219,6 +1326,7 @@
     // Kalau situs sendiri mengubah rate, kita ambil alih lagi
     document.addEventListener('ratechange', (e) => {
         if (!e.target || e.target.tagName !== 'VIDEO') return;
+        if (isBoosted()) return;
         if (!speedTouched && lastSpeed === 1) return;
         if (Math.abs(e.target.playbackRate - lastSpeed) < 0.01) return;
         applySpeed(e.target, lastSpeed);
@@ -1408,6 +1516,10 @@
 }
 
 .jump-ads-btn.is-busy { opacity: .6; }
+
+/* Tombol 2x: menyala saat boost aktif, garis bawah saat toggle terkunci */
+.jump-boost-btn.is-boosted { background: rgba(255,255,255,0.45) !important; }
+.jump-boost-btn.is-locked { text-decoration: underline; text-underline-offset: 3px; }
 
 /* Tombol mute: ♫ dicoret saat aktif */
 .jump-mute-btn.is-muted { text-decoration: line-through; text-decoration-thickness: 2px; opacity: .75; }

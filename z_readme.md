@@ -19,7 +19,7 @@ Semua `@namespace` yang menunjuk GitHub memakai `https://github.com/ardieperdana
 | `redirectguard.user.js` | 2.0 | Blokir redirect iklan + popunder di situs yang terdaftar di Firebase `adBlockDomains/` |
 | `subautoextract.user.js` | 1.5 | Ekstrak subtitle dari Subsource/SubDL tanpa ZIP |
 | `twitterdomainguard.user.js` | 4.6 | Blokir domain "gocek" dari X/Twitter |
-| `videojumpguard.user.js` | 1.3 | **Gabungan**: kontrol jump video + redirect guard dalam satu script |
+| `videojumpguard.user.js` | 1.4 | **Gabungan**: kontrol jump video + redirect guard dalam satu script |
 | `universalvideojump.user.js` | 11.0 | Tombol lompat video, volume, dan tombol "ADS dicoret" untuk mendaftarkan situs ke `redirectguard` |
 | `yt-ytmusic-premium.user.js` | 3.2 | Logo premium di YouTube & YouTube Music |
 
@@ -157,6 +157,14 @@ dengan nama sama, hapus yang lama sekali saja.
   Sebelumnya dua jenis data itu nyampur di satu node `notes/` dan web app
   harus menebak dari field `type`.
 - Mode tombol (−5/+5, semua, dll) sekarang tersimpan antar reload.
+
+### `videojumpguard` → 1.4
+- **Mode Standar tidak lagi menampilkan tombol ADS** — hanya `-30 -5 +5 +30 2x`.
+- **Tombol 2x baru di mode Standar**: klik = toggle kecepatan 2x (menyala,
+  diklik lagi mati, kecepatan balik ke normal); **tahan = 2x sementara**,
+  lepas = balik ke kecepatan sebelum ditekan. Keluar dari mode Standar
+  otomatis mematikan boost.
+- Tombol ADS (gaya UJ lama) sekarang **hanya muncul di mode Full (mode 1)**.
 
 ### `videojumpguard` → 1.3
 - **Tombol ADS memakai ikon SVG gaya `universalvideojump` lama**: teks "ADS"
