@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         #day Video Jump + Guard
 // @namespace    jump5s
-// @version      1.2
+// @version      1.3
 // @icon         https://images.icon-icons.com/1094/PNG/512/fastforward1_78486.png
 // @updateURL    https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/videojumpguard.user.js
 // @downloadURL  https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/videojumpguard.user.js
@@ -935,6 +935,7 @@
     let muteBtnRef = null;
     let speedBtnRef = null;
     let rowJumpRef = null;
+    let rowAdsRef = null;
     let rowVolRef = null;
     let btnMinus30Ref = null;
     let btnPlus30Ref = null;
@@ -966,6 +967,8 @@
 
         // baris volume hanya di mode Full
         rowVolRef.style.display = full ? 'flex' : 'none';
+        // baris ADS disembunyikan di mode Minimal
+        if (rowAdsRef) rowAdsRef.style.display = minimal ? 'none' : 'flex';
 
         // -30/+30 disembunyikan di mode minimal
         if (btnMinus30Ref) btnMinus30Ref.style.display = minimal ? 'none' : 'flex';
@@ -1032,17 +1035,25 @@
         box.appendChild(toggleBack);
 
         /* BARIS 1: ADS */
-        const rowAds = document.createElement('div');
-        rowAds.className = 'jump-row';
-
+        // Ikon "ads dicoret" gaya universalvideojump lama: teks ADS putih +
+        // garis merah lewat SVG. SVG dipakai supaya tulisannya tetap tajam
+        // dan tidak ikut gaya teks milik situs.
+        const ADS_ICON = `<svg viewBox="0 0 40 20" width="34" height="17" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <text x="20" y="14.5" text-anchor="middle" font-family="Arial Black, Arial, sans-serif"
+                  font-size="13" font-weight="900" fill="#ffffff" letter-spacing="0.5">ADS</text>
+            <line x1="2" y1="17.5" x2="38" y2="2.5" stroke="#ff4d4d" stroke-width="2.6" stroke-linecap="round"/>
+        </svg>`;
+        rowAdsRef = document.createElement('div');
+        rowAdsRef.className = 'jump-row';
         adsBtnRef = makeButton(
-            '<span class="ads-label">ADS</span>',
+            ADS_ICON,
             (btn) => onAdsClick(btn),
             'Jaga situs ini'
         );
         adsBtnRef.classList.add('jump-ads-btn');
-        rowAds.appendChild(adsBtnRef);
-        box.appendChild(rowAds);
+        adsBtnRef.setAttribute('aria-label', 'ADS');
+        rowAdsRef.appendChild(adsBtnRef);
+        box.appendChild(rowAdsRef);
 
         /* BARIS 2: playback */
         rowJumpRef = document.createElement('div');
@@ -1385,14 +1396,9 @@
 .jump-controls-left button:hover { background: rgba(255,255,255,0.3); }
 .jump-controls-left button:active { background: rgba(255,255,255,0.5); transform: scale(0.95); }
 
-/* Tombol ADS: teks dicoret, monokrom, sama seperti ♫ */
-.jump-ads-btn .ads-label {
-    text-decoration: line-through;
-    text-decoration-thickness: 2px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    font-size: 14px;
-}
+/* Tombol ADS: ikon SVG teks ADS + garis coret merah */
+.jump-ads-btn { padding: 8px 10px; }
+.jump-ads-btn svg { display: block; pointer-events: none; }
 
 .jump-ads-btn.is-guarded {
     background: rgba(31,143,78,0.9) !important;
@@ -1421,7 +1427,8 @@
     }
     .jump-close-btn { left: 4px; }
     .jump-switch-btn { right: 4px; }
-    .jump-ads-btn .ads-label { font-size: 12px; }
+    .jump-ads-btn { padding: 6px 7px; }
+    .jump-ads-btn svg { width: 28px; height: 14px; }
 }
 `;
 
