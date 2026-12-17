@@ -18,7 +18,7 @@ The full Indonesian notes live in [`z_readme.md`](z_readme.md) (named with a
 | `redirectguard.user.js` | 2.0 | Blocks ad redirects + popunders on sites registered in Firebase `adBlockDomains/` |
 | `subautoextract.user.js` | 1.5 | Extracts subtitles from Subsource/SubDL without ZIP |
 | `twitterdomainguard.user.js` | 4.6 | Blocks "gocek" domains from X/Twitter |
-| `videojumpguard.user.js` | 1.1 | **Combined**: video jump controls + redirect guard in one script |
+| `videojumpguard.user.js` | 1.2 | **Combined**: video jump controls + redirect guard in one script |
 | `universalvideojump.user.js` | 11.0 | Video jump buttons, volume, and an "ADS crossed out" button that registers the current site for `redirectguard` |
 | `yt-ytmusic-premium.user.js` | 3.2 | Premium logo on YouTube & YouTube Music |
 
@@ -163,6 +163,12 @@ with the same name after updating, just delete the old one once.
   Previously both kinds of data were mixed in one `notes/` node and the web app
   had to guess from the `type` field.
 - Button mode (−5/+5, all, etc.) now persists across reloads.
+
+### `videojumpguard` → 1.2
+- **Panel kini jalan di semua frame, bukan cuma frame utama.** Situs seperti
+  `viyde.com` menaruh `<video>` di iframe `.../v/...`, dan sekarang panel
+  otomatis terpasang di frame yang benar-benar berisi `<video>`. Frame
+  pembungkus tanpa video tetap tanpa panel (logika 1.1 masih berlaku).
 
 ### `videojumpguard` → 1.1
 - **Panel no longer attached to `document.body`.** In 1.0 the panel appeared on

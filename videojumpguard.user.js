@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         #day Video Jump + Guard
 // @namespace    jump5s
-// @version      1.1
+// @version      1.2
 // @icon         https://images.icon-icons.com/1094/PNG/512/fastforward1_78486.png
 // @updateURL    https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/videojumpguard.user.js
 // @downloadURL  https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/videojumpguard.user.js
@@ -25,7 +25,7 @@
       refresh, submit form, dan event media timeupdate/ended.
       Daftar dibaca 1x, dipakai bareng oleh UI (warna tombol ADS).
 
-   2. UI KONTROL VIDEO (hanya frame utama)
+   2. UI KONTROL VIDEO (di frame yang punya <video>)
       Tiga mode, bisa diganti tombol ⇄:
         Mode 0 : ADS  |  -30 -5 +5 +30
         Mode 1 : ADS  |  -30 -5 +5 +30  |  ♫- ♫ ♫+ 1x
@@ -38,7 +38,8 @@
 
    CATATAN
    - Semua tombol bekerja pada <video> di frame yang sama dengan panel.
-     Kalau player menaruh video di dalam iframe, tombol belum menjangkaunya.
+     Panel otomatis dipasang di frame yang punya <video>, jadi player yang
+     menaruh video di dalam iframe (viyde.com, dll) tetap dapat panel.
    - Script lama (universalvideojump, redirectguard) TIDAK dihapus, tapi
      sebaiknya dimatikan di dashboard Tampermonkey supaya panel tidak dobel.
    ============================================================================ */
@@ -604,11 +605,16 @@
     });
 
     /* ======================================================================
-       UI — hanya frame utama
+       UI — di frame mana pun yang punya video
        ====================================================================== */
 
-    // Guard tetap jalan di iframe; panelnya cukup satu di frame utama.
-    if (window.top !== window) return;
+    // Guard jalan di SEMUA frame. UI juga jalan di semua frame: tidak ada
+    // lagi batasan "cuma frame utama". Panel cuma muncul di frame yang
+    // BENERAN punya <video> (logika updatePosition), jadi:
+    //   - frame pembungkus tanpa video (viyde.com/e/...) → tanpa panel
+    //   - iframe pemutar yang berisi <video>            → dapet panel
+    // Kalau muncul panel dobel, itu situs yang memang punya <video> di
+    // frame atas dan frame anak sekaligus.
     if (isSkipUi) {
         console.log('⛔ Panel dimatikan di situs ini:', host);
         return;

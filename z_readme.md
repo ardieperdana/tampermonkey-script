@@ -19,7 +19,7 @@ Semua `@namespace` yang menunjuk GitHub memakai `https://github.com/ardieperdana
 | `redirectguard.user.js` | 2.0 | Blokir redirect iklan + popunder di situs yang terdaftar di Firebase `adBlockDomains/` |
 | `subautoextract.user.js` | 1.5 | Ekstrak subtitle dari Subsource/SubDL tanpa ZIP |
 | `twitterdomainguard.user.js` | 4.6 | Blokir domain "gocek" dari X/Twitter |
-| `videojumpguard.user.js` | 1.1 | **Gabungan**: kontrol jump video + redirect guard dalam satu script |
+| `videojumpguard.user.js` | 1.2 | **Gabungan**: kontrol jump video + redirect guard dalam satu script |
 | `universalvideojump.user.js` | 11.0 | Tombol lompat video, volume, dan tombol "ADS dicoret" untuk mendaftarkan situs ke `redirectguard` |
 | `yt-ytmusic-premium.user.js` | 3.2 | Logo premium di YouTube & YouTube Music |
 
@@ -157,6 +157,12 @@ dengan nama sama, hapus yang lama sekali saja.
   Sebelumnya dua jenis data itu nyampur di satu node `notes/` dan web app
   harus menebak dari field `type`.
 - Mode tombol (−5/+5, semua, dll) sekarang tersimpan antar reload.
+
+### `videojumpguard` → 1.2
+- **Panel sekarang jalan di semua frame, bukan cuma frame utama.** Situs
+  seperti `viyde.com` menaruh `<video>` di iframe `.../v/...`, dan sekarang
+  panel otomatis terpasang di frame yang benar-benar berisi `<video>`.
+  Frame pembungkus tanpa video tetap tanpa panel (logika 1.1 masih berlaku).
 
 ### `videojumpguard` → 1.1
 - **Panel tidak lagi ditempel ke `document.body`.** Di 1.0 panel muncul di
