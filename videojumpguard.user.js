@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         #day Video Jump + Guard
 // @namespace    jump5s
-// @version      1.4
+// @version      1.5
 // @icon         https://images.icon-icons.com/1094/PNG/512/fastforward1_78486.png
 // @updateURL    https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/videojumpguard.user.js
 // @downloadURL  https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/videojumpguard.user.js
@@ -626,7 +626,7 @@
     let currentMode = parseInt(GM_getValue('jumpMode', '0'), 10) || 0;
     if (currentMode < 0 || currentMode > 2) currentMode = 0;
 
-    const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+    const SPEEDS = [0.5, 1, 2];
     let speedTouched = false;
     let lastSpeed = parseFloat(GM_getValue('jumpSpeed', '1'));
     if (!SPEEDS.includes(lastSpeed)) lastSpeed = 1;
@@ -807,8 +807,20 @@
         GM_setValue('jumpSpeed', String(next));
 
         applySpeed(video, next);
-        if (btn) btn.textContent = formatSpeed(next);
+        if (btn) {
+            btn.textContent = formatSpeed(next);
+            applySpeedColor(btn, next);
+        }
         toast(formatSpeed(next), 2000);
+    }
+
+    // Warna tombol kecepatan: 0.5 merah, 1x netral, 2x hijau.
+    // Berlaku juga untuk tombol 2x mode Standar.
+    function applySpeedColor(btn, rate) {
+        if (!btn) return;
+        btn.classList.remove('spd-05', 'spd-2');
+        if (rate === 0.5) btn.classList.add('spd-05');
+        else if (rate === 2) btn.classList.add('spd-2');
     }
 
     function formatSpeed(rate) {
@@ -835,7 +847,7 @@
 
     function syncBoost(btn) {
         if (!btn) return;
-        btn.classList.toggle('is-boosted', isBoosted());
+        applySpeedColor(btn, isBoosted() ? 2 : 1);
         btn.classList.toggle('is-locked', boostOn && !holdActive);
         btn.setAttribute('aria-pressed', boostOn ? 'true' : 'false');
     }
@@ -1065,8 +1077,11 @@
         const video = getActiveVideo();
         syncMuteButton(video);
         if (speedBtnRef) {
-            speedBtnRef.textContent = formatSpeed(video ? video.playbackRate : lastSpeed);
+            const r = video ? video.playbackRate : lastSpeed;
+            speedBtnRef.textContent = formatSpeed(r);
+            applySpeedColor(speedBtnRef, r);
         }
+        if (boostBtnRef) applySpeedColor(boostBtnRef, isBoosted() ? 2 : 1);
     }
 
     function initControls() {
@@ -1518,8 +1533,12 @@
 .jump-ads-btn.is-busy { opacity: .6; }
 
 /* Tombol 2x: menyala saat boost aktif, garis bawah saat toggle terkunci */
-.jump-boost-btn.is-boosted { background: rgba(255,255,255,0.45) !important; }
 .jump-boost-btn.is-locked { text-decoration: underline; text-underline-offset: 3px; }
+
+/* Warna kecepatan: 0.5 merah, 2x hijau (berlaku juga di mode Standar) */
+.jump-controls-left button.spd-05 { background: rgba(220,53,69,0.85) !important; }
+.jump-controls-left button.spd-2 { background: rgba(31,143,78,0.9) !important; }
+.jump-boost-btn.spd-2 { background: rgba(31,143,78,0.9) !important; }
 
 /* Tombol mute: ♫ dicoret saat aktif */
 .jump-mute-btn.is-muted { text-decoration: line-through; text-decoration-thickness: 2px; opacity: .75; }
