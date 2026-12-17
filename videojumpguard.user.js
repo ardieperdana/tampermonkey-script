@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         #day Video Jump + Guard
 // @namespace    jump5s
-// @version      1.0
+// @version      1.1
 // @icon         https://images.icon-icons.com/1094/PNG/512/fastforward1_78486.png
 // @updateURL    https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/videojumpguard.user.js
 // @downloadURL  https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/videojumpguard.user.js
@@ -1426,14 +1426,32 @@
        ====================================================================== */
 
     function boot() {
-        if (getActiveVideo()) startLoop();
-        // Panel dibuat lebih awal supaya tombol ADS langsung kelihatan
-        // walau video baru muncul belakangan.
+        // PENTING: panel TIDAK ditempel ke body di sini.
+        // Panel hanya dibuat & ditempel oleh updatePosition(), yang
+        // langsung berhenti kalau tidak ada <video>. Ini logika yang sama
+        // dengan universalvideojump: tidak ada video = tidak ada panel.
         if (!document.body) return;
-        const box = initControls();
-        document.body.appendChild(box);
-        applyMode();
-        syncAdsButton();
+        if (getActiveVideo()) startLoop();
+        else observeFirstVideo();
+    }
+
+    // Kalau halaman belum punya video, tunggu sampai ada, baru nyalakan loop.
+    let firstVideoObserver = null;
+
+    function observeFirstVideo() {
+        if (firstVideoObserver) return;
+        try {
+            firstVideoObserver = new MutationObserver(() => {
+                if (!document.body) return;
+                if (!getActiveVideo()) return;
+                firstVideoObserver.disconnect();
+                firstVideoObserver = null;
+                startLoop();
+            });
+            firstVideoObserver.observe(document.body, { childList: true, subtree: true });
+        } catch (e) {
+            log('observer video gagal', e);
+        }
     }
 
     if (document.body) {

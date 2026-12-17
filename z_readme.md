@@ -19,7 +19,7 @@ Semua `@namespace` yang menunjuk GitHub memakai `https://github.com/ardieperdana
 | `redirectguard.user.js` | 2.0 | Blokir redirect iklan + popunder di situs yang terdaftar di Firebase `adBlockDomains/` |
 | `subautoextract.user.js` | 1.5 | Ekstrak subtitle dari Subsource/SubDL tanpa ZIP |
 | `twitterdomainguard.user.js` | 4.6 | Blokir domain "gocek" dari X/Twitter |
-| `videojumpguard.user.js` | 1.0 | **Gabungan**: kontrol jump video + redirect guard dalam satu script |
+| `videojumpguard.user.js` | 1.1 | **Gabungan**: kontrol jump video + redirect guard dalam satu script |
 | `universalvideojump.user.js` | 11.0 | Tombol lompat video, volume, dan tombol "ADS dicoret" untuk mendaftarkan situs ke `redirectguard` |
 | `yt-ytmusic-premium.user.js` | 3.2 | Logo premium di YouTube & YouTube Music |
 
@@ -157,6 +157,16 @@ dengan nama sama, hapus yang lama sekali saja.
   Sebelumnya dua jenis data itu nyampur di satu node `notes/` dan web app
   harus menebak dari field `type`.
 - Mode tombol (−5/+5, semua, dll) sekarang tersimpan antar reload.
+
+### `videojumpguard` → 1.1
+- **Panel tidak lagi ditempel ke `document.body`.** Di 1.0 panel muncul di
+  semua situs yang punya body, termasuk halaman tanpa video, karena `boot()`
+  menempelkannya tanpa syarat. Sekarang panel hanya dibuat dan ditempel oleh
+  `updatePosition()`, yang berhenti duluan kalau `getActiveVideo()` bernilai
+  `null` — persis logika `universalvideojump`.
+- Kalau halaman belum punya `<video>`, `MutationObserver` sekali pakai menunggu
+  video pertama lalu menyalakan loop. Jadi video yang muncul belakangan tetap
+  dapat panel; halaman yang memang tidak pernah punya video tidak dapat panel.
 
 ### `videojumpguard` → 1.0 (baru)
 Satu script pengganti pasangan `universalvideojump` + `redirectguard`. Dua
