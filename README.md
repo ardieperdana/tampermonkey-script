@@ -18,7 +18,7 @@ The full Indonesian notes live in [`z_readme.md`](z_readme.md) (named with a
 | `redirectguard.user.js` | 2.0 | Blocks ad redirects + popunders on sites registered in Firebase `adBlockDomains/` |
 | `subautoextract.user.js` | 1.5 | Extracts subtitles from Subsource/SubDL without ZIP |
 | `twitterdomainguard.user.js` | 4.6 | Blocks "gocek" domains from X/Twitter |
-| `videojumpguard.user.js` | 1.5 | **Combined**: video jump controls + redirect guard in one script |
+| `videojumpguard.user.js` | 1.6 | **Combined**: video jump controls + redirect guard in one script |
 | `universalvideojump.user.js` | 11.0 | Video jump buttons, volume, and an "ADS crossed out" button that registers the current site for `redirectguard` |
 | `yt-ytmusic-premium.user.js` | 3.2 | Premium logo on YouTube & YouTube Music |
 
@@ -163,6 +163,14 @@ with the same name after updating, just delete the old one once.
   Previously both kinds of data were mixed in one `notes/` node and the web app
   had to guess from the `type` field.
 - Button mode (−5/+5, all, etc.) now persists across reloads.
+
+### `videojumpguard` → 1.6
+- **Mode/switch ⇄ dihapus.** Semua tombol tampil di awal: `ADS | -30 -5 +5 +30 2x | ♫- ♫ ♫+ 1x`.
+- **Menu ± baru** (klik ikon ± di pojok kanan atas panel): daftar centang per tombol
+  (ADS, -30, -5, +5, +30, 2x, volume -, mute, volume +, speed). Baris yang semua
+  tombolnya dimatikan ikut hilang. Ada tombol "Tampilkan semua" untuk reset.
+- Pilihan tombol **disimpan per browser** (`GM_setValue` key `jumpBtnVis`), jadi tiap
+  mesin/instalasi bisa beda susunan tombolnya tanpa mengubah script.
 
 ### `videojumpguard` → 1.5
 - **Speed siklus kini hanya 3 nilai: 0.5 → 1 → 2** (0.75/1.25/1.5 dihapus).

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         #day Video Jump + Guard
 // @namespace    jump5s
-// @version      1.5
+// @version      1.6
 // @icon         https://images.icon-icons.com/1094/PNG/512/fastforward1_78486.png
 // @updateURL    https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/videojumpguard.user.js
 // @downloadURL  https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/videojumpguard.user.js
@@ -26,12 +26,13 @@
       Daftar dibaca 1x, dipakai bareng oleh UI (warna tombol ADS).
 
    2. UI KONTROL VIDEO (di frame yang punya <video>)
-      Tiga mode, bisa diganti tombol ⇄:
-        Mode 0 : -30 -5 +5 +30 2x   (klik 2x = toggle, tahan = sementara)
-        Mode 1 : ADS  |  -30 -5 +5 +30  |  ♫- ♫ ♫+ 1x
-        Mode 2 : -5 +5
+      Satu panel, tanpa mode. Semua tombol tampil di awal:
+        ADS | -30 -5 +5 +30 2x | ♫- ♫ ♫+ 1x
+      Tombol ± di pojok kanan atas membuka menu: centang tombol mana
+      yang tetap tampil. Pilihan disimpan per browser (GM_setValue),
+      jadi tiap mesin bisa beda susunan tombolnya.
 
-      Tombol ADS (hanya mode Full):
+      Tombol ADS:
         - teks "ADS" dicoret (monokrom, gaya sama seperti ♫)
         - HIJAU + tidak bisa diklik kalau host ini sudah dijaga
         - klik = daftarkan hostname halaman ini ke adBlockDomains/
@@ -623,8 +624,51 @@
     const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
 
     let globalControls = null;
-    let currentMode = parseInt(GM_getValue('jumpMode', '0'), 10) || 0;
-    if (currentMode < 0 || currentMode > 2) currentMode = 0;
+
+    /* ------------------------- VISIBILITAS TOMBOL ------------------------- */
+    // Menu ±: user memilih tombol mana yang tampil. Pilihan disimpan di
+    // browser masing-masing (GM_setValue), jadi tiap mesin bisa beda.
+    // default: semua tombol tampil.
+
+    const BTN_DEFS = [
+        { id: 'ads',    label: 'ADS (jaga situs)' },
+        { id: 'm30',    label: '-30 detik' },
+        { id: 'm5',     label: '-5 detik' },
+        { id: 'p5',     label: '+5 detik' },
+        { id: 'p30',    label: '+30 detik' },
+        { id: 'boost',  label: '2x (klik toggle / tahan)' },
+        { id: 'voldn',  label: 'Volume -' },
+        { id: 'mute',   label: 'Mute' },
+        { id: 'volup',  label: 'Volume +' },
+        { id: 'speed',  label: 'Kecepatan putar' }
+    ];
+    const ALL_BTN_IDS = BTN_DEFS.map((b) => b.id);
+    const BTN_VIS_KEY = 'jumpBtnVis';
+
+    function loadBtnVis() {
+        try {
+            const obj = JSON.parse(GM_getValue(BTN_VIS_KEY, '{}'));
+            const vis = {};
+            for (const id of ALL_BTN_IDS) {
+                vis[id] = obj[id] !== false;   // default: tampil
+            }
+            return vis;
+        } catch (e) {
+            const vis = {};
+            for (const id of ALL_BTN_IDS) vis[id] = true;
+            return vis;
+        }
+    }
+
+    let btnVis = loadBtnVis();
+
+    function saveBtnVis() {
+        GM_setValue(BTN_VIS_KEY, JSON.stringify(btnVis));
+    }
+
+    // Ref tombol per id, supaya applyBtnVis() bisa sembunyikan baris yang
+    // kosong juga (misal ADS kalau tombolnya dimatikan).
+    const btnRefs = {};
 
     const SPEEDS = [0.5, 1, 2];
     let speedTouched = false;
@@ -934,7 +978,7 @@
     function makeDraggable(el) {
         let isDragging = false;
         let startX, startY, initialLeft, initialTop;
-        const IGNORE = '.jump-close-btn, .jump-toggle-back, .jump-switch-btn, .jump-ads-btn, .jump-boost-btn';
+        const IGNORE = '.jump-close-btn, .jump-toggle-back, .jump-switch-btn, .jump-ads-btn, .jump-boost-btn, .jump-menu';
 
         function startDrag(clientX, clientY) {
             el.isCurrentlyDragging = true;
@@ -1047,27 +1091,25 @@
         return btn;
     }
 
-    function applyMode() {
-        if (!rowJumpRef) return;
-
-        const minimal = currentMode === 2;
-        const full = currentMode === 1;
-        const standard = currentMode === 0;
-
-        // baris volume hanya di mode Full
-        rowVolRef.style.display = full ? 'flex' : 'none';
-        // baris ADS hanya di mode Full
-        if (rowAdsRef) rowAdsRef.style.display = full ? 'flex' : 'none';
-
-        // -30/+30 disembunyikan di mode minimal
-        if (btnMinus30Ref) btnMinus30Ref.style.display = minimal ? 'none' : 'flex';
-        if (btnPlus30Ref) btnPlus30Ref.style.display = minimal ? 'none' : 'flex';
-
-        // tombol 2x hanya di mode Standar
-        if (boostBtnRef) boostBtnRef.style.display = standard ? 'flex' : 'none';
-
-        // Keluar dari mode Standar = boost dimatikan, kecepatan dipulihkan.
-        if (!standard && isBoosted()) {
+    function applyBtnVis() {
+        // Sembunyikan/tampilkan tiap tombol, lalu baris yang kosong.
+        for (const { id } of BTN_DEFS) {
+            const el = btnRefs[id];
+            if (el) el.style.display = btnVis[id] ? '' : 'none';
+        }
+        if (rowAdsRef) {
+            rowAdsRef.style.display = btnVis.ads ? 'flex' : 'none';
+        }
+        if (rowJumpRef) {
+            const anyJump = ['m30', 'm5', 'p5', 'p30', 'boost'].some((id) => btnVis[id]);
+            rowJumpRef.style.display = anyJump ? 'flex' : 'none';
+        }
+        if (rowVolRef) {
+            const anyVol = ['voldn', 'mute', 'volup', 'speed'].some((id) => btnVis[id]);
+            rowVolRef.style.display = anyVol ? 'flex' : 'none';
+        }
+        // Keluar dari kondisi boost aktif kalau tombolnya disembunyikan.
+        if (!btnVis.boost && isBoosted()) {
             boostOn = false;
             holdActive = false;
             endBoost();
@@ -1108,21 +1150,84 @@
         closeBtn.addEventListener('touchstart', e => e.stopPropagation(), { passive: false });
         box.appendChild(closeBtn);
 
-        /* SWITCH MODE */
+        /* MENU ± (pengganti switch ⇄): pilih tombol yang tampil */
         const switchBtn = document.createElement('button');
         switchBtn.className = 'jump-switch-btn';
-        switchBtn.textContent = '⇄';
-        switchBtn.title = 'Ganti mode tombol';
+        switchBtn.textContent = '±';
+        switchBtn.title = 'Pilih tombol yang tampil';
         switchBtn.onclick = (e) => {
             e.stopPropagation();
-            currentMode = (currentMode + 1) % 3;
-            GM_setValue('jumpMode', String(currentMode));
-            applyMode();
-            const names = ['Standar', 'Full', 'Minimal'];
-            toast('Mode ' + names[currentMode], 1200);
+            toggleMenu();
         };
         switchBtn.addEventListener('touchstart', e => e.stopPropagation(), { passive: false });
         box.appendChild(switchBtn);
+
+        /* PANEL MENU */
+        const menu = document.createElement('div');
+        menu.className = 'jump-menu';
+        menu.style.display = 'none';
+
+        const menuTitle = document.createElement('div');
+        menuTitle.className = 'jump-menu-title';
+        menuTitle.textContent = 'Tombol yang tampil';
+        menu.appendChild(menuTitle);
+
+        for (const def of BTN_DEFS) {
+            const row = document.createElement('label');
+            row.className = 'jump-menu-row';
+
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.setAttribute('data-btn', def.id);
+            cb.checked = btnVis[def.id];
+            cb.onchange = (e) => {
+                e.stopPropagation();
+                btnVis[def.id] = cb.checked;
+                saveBtnVis();
+                applyBtnVis();
+            };
+
+            const txt = document.createElement('span');
+            txt.textContent = def.label;
+
+            row.appendChild(cb);
+            row.appendChild(txt);
+            menu.appendChild(row);
+        }
+
+        const menuFoot = document.createElement('div');
+        menuFoot.className = 'jump-menu-foot';
+        const resetLink = document.createElement('button');
+        resetLink.className = 'jump-menu-reset';
+        resetLink.textContent = 'Tampilkan semua';
+        resetLink.onclick = (e) => {
+            e.stopPropagation();
+            for (const id of ALL_BTN_IDS) btnVis[id] = true;
+            saveBtnVis();
+            for (const { id } of BTN_DEFS) {
+                const cb = menu.querySelector('input[data-btn="' + id + '"]');
+                if (cb) cb.checked = true;
+            }
+            applyBtnVis();
+            toast('Semua tombol tampil', 1200);
+        };
+        menuFoot.appendChild(resetLink);
+        menu.appendChild(menuFoot);
+
+        box.appendChild(menu);
+
+        function toggleMenu() {
+            const open = menu.style.display === 'none';
+            menu.style.display = open ? 'block' : 'none';
+            if (open) {
+                // Sinkronkan centang dengan state terkini
+                for (const { id } of BTN_DEFS) {
+                    const cb = menu.querySelector('input[data-btn="' + id + '"]');
+                    if (cb) cb.checked = btnVis[id];
+                }
+            }
+        }
+        box.toggleMenu = toggleMenu;
 
         /* REOPEN */
         const toggleBack = document.createElement('div');
@@ -1155,6 +1260,7 @@
         );
         adsBtnRef.classList.add('jump-ads-btn');
         adsBtnRef.setAttribute('aria-label', 'ADS');
+        btnRefs.ads = adsBtnRef;
         rowAdsRef.appendChild(adsBtnRef);
         box.appendChild(rowAdsRef);
 
@@ -1166,7 +1272,6 @@
         const btnMinus5 = makeButton('-5', () => jump(-5), 'Mundur 5 detik');
         const btnPlus5 = makeButton('+5', () => jump(5), 'Maju 5 detik');
         btnPlus30Ref = makeButton('+30', () => jump(30), 'Maju 30 detik');
-
         // Tombol 2x: mode Standar. Klik = toggle (2x menyala/2x mati).
         // Tahan = kecepatan 2x sementara, lepas = balik kecepatan normal.
         boostBtnRef = makeButton('2x', () => {
@@ -1179,6 +1284,12 @@
         }, 'Klik: toggle 2x — Tahan: 2x sementara');
         boostBtnRef.classList.add('jump-boost-btn');
         addHoldBoost(boostBtnRef);
+
+        btnRefs.m30 = btnMinus30Ref;
+        btnRefs.m5 = btnMinus5;
+        btnRefs.p5 = btnPlus5;
+        btnRefs.p30 = btnPlus30Ref;
+        btnRefs.boost = boostBtnRef;
 
         rowJumpRef.appendChild(btnMinus30Ref);
         rowJumpRef.appendChild(btnMinus5);
@@ -1197,6 +1308,11 @@
         const volUp = makeButton('♫+', () => changeVolume(10), 'Volume +10%');
         speedBtnRef = makeButton(formatSpeed(lastSpeed), (btn) => cycleSpeed(btn), 'Kecepatan putar');
 
+        btnRefs.voldn = volDown;
+        btnRefs.mute = muteBtnRef;
+        btnRefs.volup = volUp;
+        btnRefs.speed = speedBtnRef;
+
         rowVolRef.appendChild(volDown);
         rowVolRef.appendChild(muteBtnRef);
         rowVolRef.appendChild(volUp);
@@ -1204,7 +1320,7 @@
         box.appendChild(rowVolRef);
 
         globalControls = box;
-        applyMode();
+        applyBtnVis();
         syncAdsButton();
 
         addFullscreenListener(() => setTimeout(() => updatePosition(), 150));
@@ -1366,7 +1482,7 @@
 
         document.addEventListener('keydown', function (e) {
             const t = e.target;
-            if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+            if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
             if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
 
             switch (e.key) {
@@ -1470,6 +1586,75 @@
 }
 
 .jump-switch-btn:hover { background: rgba(255,255,255,.3) !important; }
+
+/* Menu ±: daftar tombol yang tampil */
+.jump-menu {
+    position: absolute;
+    top: 6px;
+    right: 34px;
+    min-width: 190px;
+    max-width: min(260px, calc(100vw - 40px));
+    max-height: 55vh;
+    overflow-y: auto;
+    background: rgba(18,18,22,.96);
+    border: 1px solid rgba(255,255,255,.12);
+    border-radius: 10px;
+    padding: 8px 6px;
+    z-index: 2147483647;
+    box-shadow: 0 6px 24px rgba(0,0,0,.5);
+    font: 12px/1.3 system-ui, sans-serif;
+    color: #fff;
+    cursor: default;
+}
+
+.jump-menu-title {
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    opacity: .6;
+    font-size: 10px;
+    padding: 2px 8px 6px;
+}
+
+.jump-menu-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    user-select: none;
+}
+
+.jump-menu-row:hover { background: rgba(255,255,255,.1); }
+
+.jump-menu-row input {
+    accent-color: #2ea86a;
+    width: 14px;
+    height: 14px;
+    margin: 0;
+    cursor: pointer;
+}
+
+.jump-menu-foot {
+    display: flex;
+    justify-content: flex-end;
+    padding: 6px 8px 2px;
+    border-top: 1px solid rgba(255,255,255,.1);
+    margin-top: 4px;
+}
+
+.jump-menu-reset {
+    background: rgba(255,255,255,.12);
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    padding: 4px 10px;
+    font: 11px/1.2 system-ui, sans-serif;
+    cursor: pointer;
+}
+
+.jump-menu-reset:hover { background: rgba(255,255,255,.25); }
 
 .jump-toggle-back {
     display: none;
