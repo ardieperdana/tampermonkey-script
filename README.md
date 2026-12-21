@@ -18,7 +18,7 @@ The full Indonesian notes live in [`z_readme.md`](z_readme.md) (named with a
 | `redirectguard.user.js` | 2.0 | Blocks ad redirects + popunders on sites registered in Firebase `adBlockDomains/` |
 | `subautoextract.user.js` | 1.5 | Extracts subtitles from Subsource/SubDL without ZIP |
 | `twitterdomainguard.user.js` | 4.6 | Blocks "gocek" domains from X/Twitter |
-| `videojumpguard.user.js` | 1.7 | **Combined**: video jump controls + redirect guard in one script |
+| `videojumpguard.user.js` | 1.8 | **Combined**: video jump controls + redirect guard in one script |
 | `universalvideojump.user.js` | 11.0 | Video jump buttons, volume, and an "ADS crossed out" button that registers the current site for `redirectguard` |
 | `yt-ytmusic-premium.user.js` | 3.2 | Premium logo on YouTube & YouTube Music |
 
@@ -163,6 +163,20 @@ with the same name after updating, just delete the old one once.
   Previously both kinds of data were mixed in one `notes/` node and the web app
   had to guess from the `type` field.
 - Button mode (−5/+5, all, etc.) now persists across reloads.
+
+### `videojumpguard` → 1.8
+- **Menu ± sekarang full English** (label, tooltips, toast). "Tampilkan semua"
+  diganti tombol **Reset** yang mengembalikan checklist semua, sort A-Z, dan
+  ukuran tombol ke default.
+- **Sort daftar tombol**: tombol `A-Z ↓` / `Z-A ↑` di header menu (disimpan per
+  browser, key `jumpBtnSort`).
+- **Menu tidak lagi menutupi panel**: saat menu terbuka, panel digeser ke kiri
+  (`menu-open`), jadi tombol-tombol panel tetap kelihatan.
+- **ADS flash**: kalau guard memblokir redirect iklan (window.open, `_blank`,
+  navigasi, submit, meta refresh), badge "ads coret" kecil menyala di pojok
+  tombol ADS selama 3 detik. Dari iframe dikirim lewat `postMessage` ke frame
+  utama supaya badge muncul di panel.
+- Test logika menu di `tools/test-vjg-menu.js` (sort, clamp ukuran, default vis).
 
 ### `videojumpguard` → 1.7
 - Menu ±: tombol **"Tampilkan semua" dihapus**, diganti pengatur **ukuran tombol**

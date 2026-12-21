@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         #day Video Jump + Guard
 // @namespace    jump5s
-// @version      1.7
+// @version      1.8
 // @icon         https://images.icon-icons.com/1094/PNG/512/fastforward1_78486.png
 // @updateURL    https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/videojumpguard.user.js
 // @downloadURL  https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/videojumpguard.user.js
@@ -16,34 +16,38 @@
 // ==/UserScript==
 
 /* ============================================================================
-   #day Video Jump + Guard — satu script untuk dua pekerjaan
+   #day Video Jump + Guard — one script, two jobs
 
-   1. GUARD (aktif per situs)
-      Situs yang dijaga ada di Firebase <db>/adBlockDomains/.
-      Kalau hostname halaman ada di daftar itu, semua redirect keluar
-      diblokir: window.open, a[target=_blank], Navigation API, meta
-      refresh, submit form, dan event media timeupdate/ended.
-      Daftar dibaca 1x, dipakai bareng oleh UI (warna tombol ADS).
+   1. GUARD (active per site)
+      Guarded sites live in Firebase <db>/adBlockDomains/.
+      If the page hostname is in that list, every outbound redirect is
+      blocked: window.open, a[target=_blank], Navigation API, meta
+      refresh, form submit, and media timeupdate/ended events.
+      The list is read once and shared with the UI (ADS button color).
 
-   2. UI KONTROL VIDEO (di frame yang punya <video>)
-      Satu panel, tanpa mode. Semua tombol tampil di awal:
+   2. VIDEO CONTROL UI (in the frame that owns the <video>)
+      One panel, no modes. Every button is visible at first:
         ADS | -30 -5 +5 +30 2x | ♫- ♫ ♫+ 1x
-      Tombol ± di pojok kanan atas membuka menu: centang tombol mana
-      yang tetap tampil, plus pengatur ukuran tombol (± px).
-      Pilihan disimpan per browser (GM_setValue), jadi tiap mesin
-      bisa beda susunan dan ukuran tombolnya.
+      The ± button (top right) opens a menu: tick which buttons stay
+      visible, sort them A-Z/Z-A, reset, and set the button size (± px).
+      Everything is stored per browser (GM_setValue), so each machine
+      can have its own layout and size.
 
-      Tombol ADS:
-        - teks "ADS" dicoret (monokrom, gaya sama seperti ♫)
-        - HIJAU + tidak bisa diklik kalau host ini sudah dijaga
-        - klik = daftarkan hostname halaman ini ke adBlockDomains/
+      ADS button:
+        - "ADS" text crossed out (monochrome, same style as ♫)
+        - GREEN + not clickable when this host is already guarded
+        - a small crossed-out "ads" badge flashes in its corner when
+          the guard just blocked an ad redirect (popunder etc.)
+        - click = register this page's hostname in adBlockDomains/
 
-   CATATAN
-   - Semua tombol bekerja pada <video> di frame yang sama dengan panel.
-     Panel otomatis dipasang di frame yang punya <video>, jadi player yang
-     menaruh video di dalam iframe (viyde.com, dll) tetap dapat panel.
-   - Script lama (universalvideojump, redirectguard) TIDAK dihapus, tapi
-     sebaiknya dimatikan di dashboard Tampermonkey supaya panel tidak dobel.
+   NOTES
+   - All buttons act on the <video> in the same frame as the panel.
+     The panel is installed in whichever frame owns the <video>, so
+     players that put the video inside an iframe (viyde.com, etc.)
+     still get a panel.
+   - The old scripts (universalvideojump, redirectguard) are NOT
+     removed, but they should be disabled in the Tampermonkey
+     dashboard so panels don't double up.
    ============================================================================ */
 
 (() => {
@@ -375,6 +379,7 @@
             window.open = function () {
                 if (!guarded) return origWindowOpen.apply(window, arguments);
                 log('window.open diblokir');
+                notifyAdBlocked();
                 return noopWin;
             };
             installed.add('open');
@@ -404,6 +409,7 @@
                 e.preventDefault();
                 e.stopImmediatePropagation();
                 log('a[target=_blank] diblokir ->', href);
+                notifyAdBlocked();
             }, true);
 
             document.addEventListener('submit', (e) => {
@@ -417,6 +423,7 @@
                 e.preventDefault();
                 e.stopImmediatePropagation();
                 log('form[target=_blank] diblokir ->', action);
+                notifyAdBlocked();
             }, true);
 
             installed.add('blank');
@@ -440,6 +447,7 @@
                     if (e.cancelable) {
                         e.preventDefault();
                         log('navigasi diblokir ->', dest.url);
+                        notifyAdBlocked();
                     } else {
                         log('navigasi TIDAK bisa dibatalkan ->', dest.url);
                     }
@@ -526,6 +534,7 @@
                 e.preventDefault();
                 e.stopImmediatePropagation();
                 log('submit form diblokir ->', action);
+                notifyAdBlocked();
             }, true);
             installed.add('submit');
         } catch (e) {
@@ -543,6 +552,7 @@
         if (m && !isSafe(m[1].trim())) {
             el.remove();
             log('meta refresh dihapus ->', m[1].trim());
+            notifyAdBlocked();
         }
     };
 
@@ -632,19 +642,38 @@
     // default: semua tombol tampil.
 
     const BTN_DEFS = [
-        { id: 'ads',    label: 'ADS (jaga situs)' },
-        { id: 'm30',    label: '-30 detik' },
-        { id: 'm5',     label: '-5 detik' },
-        { id: 'p5',     label: '+5 detik' },
-        { id: 'p30',    label: '+30 detik' },
-        { id: 'boost',  label: '2x (klik toggle / tahan)' },
+        { id: 'ads',    label: 'ADS (guard site)' },
+        { id: 'm30',    label: '-30 sec' },
+        { id: 'm5',     label: '-5 sec' },
+        { id: 'p5',     label: '+5 sec' },
+        { id: 'p30',    label: '+30 sec' },
+        { id: 'boost',  label: '2x (click toggle / hold)' },
         { id: 'voldn',  label: 'Volume -' },
         { id: 'mute',   label: 'Mute' },
         { id: 'volup',  label: 'Volume +' },
-        { id: 'speed',  label: 'Kecepatan putar' }
+        { id: 'speed',  label: 'Playback speed' }
     ];
     const ALL_BTN_IDS = BTN_DEFS.map((b) => b.id);
     const BTN_VIS_KEY = 'jumpBtnVis';
+    // Urutan tombol di menu: 'asc' (A-Z) atau 'desc' (Z-A). Disimpan per browser.
+    const BTN_SORT_KEY = 'jumpBtnSort';
+
+    function loadSortDir() {
+        const v = GM_getValue(BTN_SORT_KEY, 'asc');
+        return v === 'desc' ? 'desc' : 'asc';
+    }
+
+    let sortDir = loadSortDir();
+
+    function saveSortDir() {
+        GM_setValue(BTN_SORT_KEY, sortDir);
+    }
+
+    // Daftar tombol sesuai urutan sort saat ini.
+    function sortedBtnDefs() {
+        const arr = BTN_DEFS.slice().sort((a, b) => a.label.localeCompare(b.label));
+        return sortDir === 'desc' ? arr.reverse() : arr;
+    }
 
     function loadBtnVis() {
         try {
@@ -794,7 +823,7 @@
 
     function jump(seconds) {
         const video = getActiveVideo();
-        if (!video) { toast('⛔ Tidak ada video', 1500); return; }
+        if (!video) { toast('⛔ No video', 1500); return; }
 
         try {
             const target = video.currentTime + seconds;
@@ -803,7 +832,7 @@
             showPosition(video);
         } catch (err) {
             console.warn('[vjg] seek gagal:', err && err.name);
-            toast('⛔ Video ini tidak bisa di-seek (DRM / live)', 2000);
+            toast("⛔ This video can't be seeked (DRM / live)", 2000);
         }
     }
 
@@ -834,7 +863,7 @@
 
     function changeVolume(delta) {
         const video = getActiveVideo();
-        if (!video) { toast('⛔ Tidak ada video', 1500); return; }
+        if (!video) { toast('⛔ No video', 1500); return; }
         try {
             video.muted = false;
             video.volume = Math.max(0, Math.min(1, video.volume + (delta / 100)));
@@ -847,7 +876,7 @@
 
     function toggleMute() {
         const video = getActiveVideo();
-        if (!video) { toast('⛔ Tidak ada video', 1500); return; }
+        if (!video) { toast('⛔ No video', 1500); return; }
         try {
             video.muted = !video.muted;
             toast(video.muted ? '♫ muted' : '♫ ' + volumePercent(video) + '%', 2000);
@@ -953,6 +982,70 @@
 
     let adsBtnRef = null;
 
+    // Ikon "ADS kecil dicoret" di pojok tombol ADS: nyala sesaat saat panel
+    // memblokir percobaan iklan (video dibajak ke tab iklan).
+    let adsFlashEl = null;
+    let adsFlashTimer = null;
+
+    function ensureAdsFlash() {
+        if (adsFlashEl || !adsBtnRef) return adsFlashEl;
+        adsFlashEl = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        adsFlashEl.setAttribute('viewBox', '0 0 40 20');
+        adsFlashEl.setAttribute('class', 'ads-flash');
+        adsFlashEl.setAttribute('aria-hidden', 'true');
+        const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        t.setAttribute('x', '20');
+        t.setAttribute('y', '14.5');
+        t.setAttribute('text-anchor', 'middle');
+        t.setAttribute('font-family', 'Arial Black, Arial, sans-serif');
+        t.setAttribute('font-size', '13');
+        t.setAttribute('font-weight', '900');
+        t.setAttribute('fill', '#ffffff');
+        t.textContent = 'ads';
+        adsFlashEl.appendChild(t);
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('x1', '2');
+        line.setAttribute('y1', '17.5');
+        line.setAttribute('x2', '38');
+        line.setAttribute('y2', '2.5');
+        adsFlashEl.appendChild(line);
+        adsBtnRef.appendChild(adsFlashEl);
+        return adsFlashEl;
+    }
+
+    // Dipanggil guard saat memblokir redirect iklan: tombol ADS kedip
+    // ikon "ads coret"-nya beberapa detik, supaya user tahu guard kerja.
+    function flashAdsBlocked() {
+        if (!adsBtnRef) return;
+        const el = ensureAdsFlash();
+        if (!el) return;
+        el.style.display = 'block';
+        adsBtnRef.classList.add('is-flashing');
+        clearTimeout(adsFlashTimer);
+        adsFlashTimer = setTimeout(() => {
+            if (adsFlashEl) adsFlashEl.style.display = 'none';
+            if (adsBtnRef) adsBtnRef.classList.remove('is-flashing');
+        }, 3000);
+    }
+    // notifyAdBlocked() dipanggil guard (jalan juga di frame tanpa panel).
+    // Tiap frame punya closure sendiri: kalau panel tidak ada di frame ini,
+    // panggilan lewat postMessage ke frame utama, yang menyalakan ikon
+    // "ads kecil dicoret" di tombol ADS selama beberapa detik.
+    function notifyAdBlocked() {
+        if (window !== window.top) {
+            try {
+                window.top.postMessage({ dayVjg: 'adsBlocked' }, '*');
+            } catch (e) { /* cross-origin: abaikan */ }
+            return;
+        }
+        flashAdsBlocked();
+    }
+
+    window.addEventListener('message', (e) => {
+        if (!e.data || e.data.dayVjg !== 'adsBlocked') return;
+        flashAdsBlocked();
+    });
+
     function currentHostForUi() {
         return host;
     }
@@ -964,8 +1057,8 @@
         adsBtnRef.disabled = isGuardedNow;
         adsBtnRef.setAttribute('aria-disabled', isGuardedNow ? 'true' : 'false');
         adsBtnRef.title = isGuardedNow
-            ? currentHostForUi() + ' sudah dijaga redirect guard'
-            : 'Jaga situs ini: ' + currentHostForUi();
+            ? currentHostForUi() + ' is already guarded by redirect guard'
+            : 'Guard this site: ' + currentHostForUi();
     }
 
     async function onAdsClick(btn) {
@@ -976,12 +1069,12 @@
             const result = await addToGuardList(currentHostForUi());
 
             if (result === 'exists') {
-                toast('ℹ️ ' + currentHostForUi() + ' sudah ada di daftar', 3000);
+                toast('ℹ️ ' + currentHostForUi() + ' is already in the list', 3000);
             } else {
-                toast('🛡 ' + currentHostForUi() + ' sekarang dijaga', 3000);
+                toast('🛡 ' + currentHostForUi() + ' is now guarded', 3000);
             }
 
-            // Host ini sekarang dijaga -> pasang guard tanpa reload.
+            // Host ini is now guarded -> pasang guard tanpa reload.
             const nowGuarded = decideGuarded();
             if (nowGuarded && !guarded) {
                 guarded = true;
@@ -990,7 +1083,7 @@
             syncAdsButton();
         } catch (err) {
             console.error('[vjg] daftar gagal:', err);
-            toast('❌ Gagal: ' + err.message, 4000);
+            toast('❌ Failed: ' + err.message, 4000);
         } finally {
             btn.classList.remove('is-busy');
             syncAdsButton();
@@ -1170,7 +1263,7 @@
         const closeBtn = document.createElement('button');
         closeBtn.className = 'jump-close-btn';
         closeBtn.textContent = '×';
-        closeBtn.title = 'Sembunyikan';
+        closeBtn.title = 'Hide';
         closeBtn.onclick = (e) => {
             e.stopPropagation();
             box.classList.add('hidden');
@@ -1183,7 +1276,7 @@
         const switchBtn = document.createElement('button');
         switchBtn.className = 'jump-switch-btn';
         switchBtn.textContent = '±';
-        switchBtn.title = 'Pilih tombol yang tampil';
+        switchBtn.title = 'Show/hide buttons, sort, size';
         switchBtn.onclick = (e) => {
             e.stopPropagation();
             toggleMenu();
@@ -1196,33 +1289,87 @@
         menu.className = 'jump-menu';
         menu.style.display = 'none';
 
+        /* Baris judul + tombol sort & reset */
+        const menuHead = document.createElement('div');
+        menuHead.className = 'jump-menu-head';
+
         const menuTitle = document.createElement('div');
         menuTitle.className = 'jump-menu-title';
-        menuTitle.textContent = 'Tombol yang tampil';
-        menu.appendChild(menuTitle);
+        menuTitle.textContent = 'Visible buttons';
+        menuHead.appendChild(menuTitle);
 
-        for (const def of BTN_DEFS) {
-            const row = document.createElement('label');
-            row.className = 'jump-menu-row';
+        const sortBtn = document.createElement('button');
+        sortBtn.className = 'jump-menu-sort';
+        sortBtn.title = 'Sort A-Z / Z-A';
+        menuHead.appendChild(sortBtn);
 
-            const cb = document.createElement('input');
-            cb.type = 'checkbox';
-            cb.setAttribute('data-btn', def.id);
-            cb.checked = btnVis[def.id];
-            cb.onchange = (e) => {
-                e.stopPropagation();
-                btnVis[def.id] = cb.checked;
-                saveBtnVis();
-                applyBtnVis();
-            };
+        const resetBtn = document.createElement('button');
+        resetBtn.className = 'jump-menu-reset';
+        resetBtn.textContent = 'Reset';
+        resetBtn.title = 'Show all buttons, sort A-Z, size back to default';
+        resetBtn.onclick = (e) => {
+            e.stopPropagation();
+            // Checklist semua + sort balik A-Z + ukuran balik default.
+            for (const id of ALL_BTN_IDS) btnVis[id] = true;
+            saveBtnVis();
+            sortDir = 'asc';
+            saveSortDir();
+            btnSize = BTN_SIZE_DEFAULT;
+            saveBtnSize();
+            applyBtnSize();
+            renderMenuRows();
+            sizeVal.textContent = btnSize + 'px';
+            toast('Menu reset', 1200);
+        };
+        menuHead.appendChild(resetBtn);
 
-            const txt = document.createElement('span');
-            txt.textContent = def.label;
+        menu.appendChild(menuHead);
 
-            row.appendChild(cb);
-            row.appendChild(txt);
-            menu.appendChild(row);
+        /* Daftar tombol (checkbox), di-sort A-Z/Z-A */
+        const menuList = document.createElement('div');
+        menuList.className = 'jump-menu-list';
+        menu.appendChild(menuList);
+
+        function renderMenuRows() {
+            menuList.innerHTML = '';
+            for (const def of sortedBtnDefs()) {
+                const row = document.createElement('label');
+                row.className = 'jump-menu-row';
+
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.setAttribute('data-btn', def.id);
+                cb.checked = btnVis[def.id];
+                cb.onchange = (e) => {
+                    e.stopPropagation();
+                    btnVis[def.id] = cb.checked;
+                    saveBtnVis();
+                    applyBtnVis();
+                };
+
+                const txt = document.createElement('span');
+                txt.textContent = def.label;
+
+                row.appendChild(cb);
+                row.appendChild(txt);
+                menuList.appendChild(row);
+            }
+            syncSortBtn();
         }
+
+        function syncSortBtn() {
+            sortBtn.textContent = sortDir === 'asc' ? 'A-Z ↓' : 'Z-A ↑';
+            sortBtn.setAttribute('aria-sort', sortDir === 'asc' ? 'ascending' : 'descending');
+        }
+
+        sortBtn.onclick = (e) => {
+            e.stopPropagation();
+            sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+            saveSortDir();
+            renderMenuRows();
+        };
+
+        renderMenuRows();
 
         /* UKURAN TOMBOL */
         const menuFootSize = document.createElement('div');
@@ -1230,19 +1377,19 @@
 
         const sizeLabel = document.createElement('span');
         sizeLabel.className = 'jump-menu-size-label';
-        sizeLabel.textContent = 'Ukuran tombol';
+        sizeLabel.textContent = 'Button size';
 
         const sizeDown = document.createElement('button');
         sizeDown.className = 'jump-menu-size-btn';
         sizeDown.textContent = '−';
-        sizeDown.title = 'Perkecil';
+        sizeDown.title = 'Smaller';
         sizeDown.onclick = (e) => {
             e.stopPropagation();
             btnSize = Math.max(BTN_SIZE_MIN, btnSize - BTN_SIZE_STEP);
             saveBtnSize();
             applyBtnSize();
             sizeVal.textContent = btnSize + 'px';
-            if (btnSize === BTN_SIZE_MIN) toast('Ukuran minimum ' + BTN_SIZE_MIN + 'px', 1200);
+            if (btnSize === BTN_SIZE_MIN) toast('Minimum size ' + BTN_SIZE_MIN + 'px', 1200);
         };
 
         const sizeVal = document.createElement('span');
@@ -1252,14 +1399,14 @@
         const sizeUp = document.createElement('button');
         sizeUp.className = 'jump-menu-size-btn';
         sizeUp.textContent = '+';
-        sizeUp.title = 'Perbesar';
+        sizeUp.title = 'Bigger';
         sizeUp.onclick = (e) => {
             e.stopPropagation();
             btnSize = Math.min(BTN_SIZE_MAX, btnSize + BTN_SIZE_STEP);
             saveBtnSize();
             applyBtnSize();
             sizeVal.textContent = btnSize + 'px';
-            if (btnSize === BTN_SIZE_MAX) toast('Ukuran maksimum ' + BTN_SIZE_MAX + 'px', 1200);
+            if (btnSize === BTN_SIZE_MAX) toast('Maximum size ' + BTN_SIZE_MAX + 'px', 1200);
         };
 
         menuFootSize.appendChild(sizeLabel);
@@ -1273,6 +1420,7 @@
         function toggleMenu() {
             const open = menu.style.display === 'none';
             menu.style.display = open ? 'block' : 'none';
+            box.classList.toggle('menu-open', open);
             if (open) {
                 // Sinkronkan centang dengan state terkini
                 for (const { id } of BTN_DEFS) {
@@ -1287,7 +1435,7 @@
         const toggleBack = document.createElement('div');
         toggleBack.className = 'jump-toggle-back';
         toggleBack.textContent = '▶';
-        toggleBack.title = 'Tampilkan kontrol';
+        toggleBack.title = 'Show controls';
         toggleBack.onclick = (e) => {
             e.stopPropagation();
             box.classList.remove('hidden');
@@ -1310,7 +1458,7 @@
         adsBtnRef = makeButton(
             ADS_ICON,
             (btn) => onAdsClick(btn),
-            'Jaga situs ini'
+            'Guard this site'
         );
         adsBtnRef.classList.add('jump-ads-btn');
         adsBtnRef.setAttribute('aria-label', 'ADS');
@@ -1322,10 +1470,10 @@
         rowJumpRef = document.createElement('div');
         rowJumpRef.className = 'jump-row';
 
-        btnMinus30Ref = makeButton('-30', () => jump(-30), 'Mundur 30 detik');
-        const btnMinus5 = makeButton('-5', () => jump(-5), 'Mundur 5 detik');
-        const btnPlus5 = makeButton('+5', () => jump(5), 'Maju 5 detik');
-        btnPlus30Ref = makeButton('+30', () => jump(30), 'Maju 30 detik');
+        btnMinus30Ref = makeButton('-30', () => jump(-30), 'Back 30 sec');
+        const btnMinus5 = makeButton('-5', () => jump(-5), 'Back 5 sec');
+        const btnPlus5 = makeButton('+5', () => jump(5), 'Forward 5 sec');
+        btnPlus30Ref = makeButton('+30', () => jump(30), 'Forward 30 sec');
         // Tombol 2x: mode Standar. Klik = toggle (2x menyala/2x mati).
         // Tahan = kecepatan 2x sementara, lepas = balik kecepatan normal.
         boostBtnRef = makeButton('2x', () => {
@@ -1335,7 +1483,7 @@
             if (boostOn) beginBoost(); else endBoost();
             syncBoost(boostBtnRef);
             toast(boostOn ? '2x' : '1x', 1000);
-        }, 'Klik: toggle 2x — Tahan: 2x sementara');
+        }, 'Click: toggle 2x — Hold: temporary 2x');
         boostBtnRef.classList.add('jump-boost-btn');
         addHoldBoost(boostBtnRef);
 
@@ -1360,7 +1508,7 @@
         muteBtnRef = makeButton('♫', () => toggleMute(), 'Mute');
         muteBtnRef.classList.add('jump-mute-btn');
         const volUp = makeButton('♫+', () => changeVolume(10), 'Volume +10%');
-        speedBtnRef = makeButton(formatSpeed(lastSpeed), (btn) => cycleSpeed(btn), 'Kecepatan putar');
+        speedBtnRef = makeButton(formatSpeed(lastSpeed), (btn) => cycleSpeed(btn), 'Playback speed');
 
         btnRefs.voldn = volDown;
         btnRefs.mute = muteBtnRef;
@@ -1645,7 +1793,8 @@
 
 .jump-switch-btn:hover { background: rgba(255,255,255,.3) !important; }
 
-/* Menu ±: daftar tombol yang tampil */
+/* Menu ±: daftar tombol yang tampil. Saat menu terbuka, menu digeser ke
+   kiri panel supaya tidak menutupi tombol-tombol panel di sebelah kanan. */
 .jump-menu {
     position: absolute;
     top: 6px;
@@ -1665,14 +1814,52 @@
     cursor: default;
 }
 
+/* Saat menu terbuka: panel digeser ke kiri biar menu (yang nempel di kanan
+   panel) tidak menutupi tombol-tombol panel. Panel balik lagi saat menu
+   ditutup. */
+.jump-controls-left.menu-open {
+    transform: translateX(calc(-1 * min(260px, calc(100vw - 40px)) + 34px));
+}
+
+/* Kalau panel sedang digeser (karena menu), drag jangan menimpa transform
+   yang sudah diatur menu; user bebas drag lagi setelah menu ditutup. */
+.jump-controls-left.menu-open[data-dragged="true"] {
+    transform: translateX(calc(-1 * min(260px, calc(100vw - 40px)) + 34px));
+}
+
+.jump-menu-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 8px 6px;
+}
+
 .jump-menu-title {
+    flex: 1;
     font-weight: 700;
     letter-spacing: .04em;
     text-transform: uppercase;
     opacity: .6;
     font-size: 10px;
-    padding: 2px 8px 6px;
+    padding: 0;
 }
+
+.jump-menu-sort,
+.jump-menu-reset {
+    background: rgba(255,255,255,.12);
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    padding: 3px 8px;
+    font: 10px/1.2 system-ui, sans-serif;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.jump-menu-sort:hover,
+.jump-menu-reset:hover { background: rgba(255,255,255,.25); }
+
+.jump-menu-list { max-height: 40vh; overflow-y: auto; }
 
 .jump-menu-row {
     display: flex;
@@ -1795,6 +1982,20 @@
     height: auto;
 }
 .jump-ads-btn svg text { font-size: var(--jump-btn-ads-font); }
+
+/* Ikon "ads kecil + coret" di pojok: tombol ADS jelas kalau video lagi
+   dibajak ke tab iklan (popunder/redirect). Muncul saat panel baru saja
+   memblokir percobaan iklan, hilang lagi setelah beberapa detik. */
+.jump-ads-btn .ads-flash {
+    position: absolute;
+    top: 1px;
+    right: 1px;
+    width: 9px;
+    height: 9px;
+    pointer-events: none;
+}
+.jump-ads-btn { position: relative; }
+.jump-ads-btn .ads-flash line { stroke: #ff4d4d; stroke-width: 2.4; stroke-linecap: round; }
 
 .jump-ads-btn.is-guarded {
     background: rgba(31,143,78,0.9) !important;
