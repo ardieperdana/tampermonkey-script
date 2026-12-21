@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         #day Video Jump + Guard
 // @namespace    jump5s
-// @version      1.6
+// @version      1.7
 // @icon         https://images.icon-icons.com/1094/PNG/512/fastforward1_78486.png
 // @updateURL    https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/videojumpguard.user.js
 // @downloadURL  https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/videojumpguard.user.js
@@ -29,8 +29,9 @@
       Satu panel, tanpa mode. Semua tombol tampil di awal:
         ADS | -30 -5 +5 +30 2x | ♫- ♫ ♫+ 1x
       Tombol ± di pojok kanan atas membuka menu: centang tombol mana
-      yang tetap tampil. Pilihan disimpan per browser (GM_setValue),
-      jadi tiap mesin bisa beda susunan tombolnya.
+      yang tetap tampil, plus pengatur ukuran tombol (± px).
+      Pilihan disimpan per browser (GM_setValue), jadi tiap mesin
+      bisa beda susunan dan ukuran tombolnya.
 
       Tombol ADS:
         - teks "ADS" dicoret (monokrom, gaya sama seperti ♫)
@@ -666,6 +667,34 @@
         GM_setValue(BTN_VIS_KEY, JSON.stringify(btnVis));
     }
 
+    /* --------------------------- UKURAN TOMBOL --------------------------- */
+    // Satu angka px: besar = tombol lebih besar, kecil = lebih kecil.
+    // Diaplikasikan ke semua tombol panel via CSS variable.
+    const BTN_SIZE_MIN = 30;
+    const BTN_SIZE_MAX = 70;
+    const BTN_SIZE_DEFAULT = 44;
+    const BTN_SIZE_KEY = 'jumpBtnSize';
+    const BTN_SIZE_STEP = 4;
+
+    function loadBtnSize() {
+        const n = parseInt(GM_getValue(BTN_SIZE_KEY, String(BTN_SIZE_DEFAULT)), 10);
+        if (!Number.isFinite(n)) return BTN_SIZE_DEFAULT;
+        return Math.min(BTN_SIZE_MAX, Math.max(BTN_SIZE_MIN, n));
+    }
+
+    let btnSize = loadBtnSize();
+
+    function saveBtnSize() {
+        GM_setValue(BTN_SIZE_KEY, String(btnSize));
+    }
+
+    function applyBtnSize() {
+        if (!globalControls) return;
+        globalControls.style.setProperty('--jump-btn-size', btnSize + 'px');
+        globalControls.style.setProperty('--jump-btn-font', Math.round(btnSize * 0.38) + 'px');
+        globalControls.style.setProperty('--jump-btn-ads-font', Math.round(btnSize * 0.32) + 'px');
+    }
+
     // Ref tombol per id, supaya applyBtnVis() bisa sembunyikan baris yang
     // kosong juga (misal ADS kalau tombolnya dimatikan).
     const btnRefs = {};
@@ -1195,24 +1224,49 @@
             menu.appendChild(row);
         }
 
-        const menuFoot = document.createElement('div');
-        menuFoot.className = 'jump-menu-foot';
-        const resetLink = document.createElement('button');
-        resetLink.className = 'jump-menu-reset';
-        resetLink.textContent = 'Tampilkan semua';
-        resetLink.onclick = (e) => {
+        /* UKURAN TOMBOL */
+        const menuFootSize = document.createElement('div');
+        menuFootSize.className = 'jump-menu-foot jump-menu-size';
+
+        const sizeLabel = document.createElement('span');
+        sizeLabel.className = 'jump-menu-size-label';
+        sizeLabel.textContent = 'Ukuran tombol';
+
+        const sizeDown = document.createElement('button');
+        sizeDown.className = 'jump-menu-size-btn';
+        sizeDown.textContent = '−';
+        sizeDown.title = 'Perkecil';
+        sizeDown.onclick = (e) => {
             e.stopPropagation();
-            for (const id of ALL_BTN_IDS) btnVis[id] = true;
-            saveBtnVis();
-            for (const { id } of BTN_DEFS) {
-                const cb = menu.querySelector('input[data-btn="' + id + '"]');
-                if (cb) cb.checked = true;
-            }
-            applyBtnVis();
-            toast('Semua tombol tampil', 1200);
+            btnSize = Math.max(BTN_SIZE_MIN, btnSize - BTN_SIZE_STEP);
+            saveBtnSize();
+            applyBtnSize();
+            sizeVal.textContent = btnSize + 'px';
+            if (btnSize === BTN_SIZE_MIN) toast('Ukuran minimum ' + BTN_SIZE_MIN + 'px', 1200);
         };
-        menuFoot.appendChild(resetLink);
-        menu.appendChild(menuFoot);
+
+        const sizeVal = document.createElement('span');
+        sizeVal.className = 'jump-menu-size-val';
+        sizeVal.textContent = btnSize + 'px';
+
+        const sizeUp = document.createElement('button');
+        sizeUp.className = 'jump-menu-size-btn';
+        sizeUp.textContent = '+';
+        sizeUp.title = 'Perbesar';
+        sizeUp.onclick = (e) => {
+            e.stopPropagation();
+            btnSize = Math.min(BTN_SIZE_MAX, btnSize + BTN_SIZE_STEP);
+            saveBtnSize();
+            applyBtnSize();
+            sizeVal.textContent = btnSize + 'px';
+            if (btnSize === BTN_SIZE_MAX) toast('Ukuran maksimum ' + BTN_SIZE_MAX + 'px', 1200);
+        };
+
+        menuFootSize.appendChild(sizeLabel);
+        menuFootSize.appendChild(sizeDown);
+        menuFootSize.appendChild(sizeVal);
+        menuFootSize.appendChild(sizeUp);
+        menu.appendChild(menuFootSize);
 
         box.appendChild(menu);
 
@@ -1321,6 +1375,7 @@
 
         globalControls = box;
         applyBtnVis();
+        applyBtnSize();
         syncAdsButton();
 
         addFullscreenListener(() => setTimeout(() => updatePosition(), 150));
@@ -1505,6 +1560,9 @@
     const style = document.createElement('style');
     style.textContent = `
 .jump-controls-left {
+    --jump-btn-size: 44px;
+    --jump-btn-font: 17px;
+    --jump-btn-ads-font: 14px;
     display: flex;
     flex-direction: column;
     align-items: stretch;
@@ -1638,23 +1696,46 @@
 
 .jump-menu-foot {
     display: flex;
-    justify-content: flex-end;
+    align-items: center;
+    gap: 6px;
     padding: 6px 8px 2px;
     border-top: 1px solid rgba(255,255,255,.1);
     margin-top: 4px;
 }
 
-.jump-menu-reset {
+.jump-menu-size-label {
+    flex: 1;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    opacity: .6;
+}
+
+.jump-menu-size-btn {
     background: rgba(255,255,255,.12);
     color: #fff;
     border: none;
     border-radius: 6px;
-    padding: 4px 10px;
-    font: 11px/1.2 system-ui, sans-serif;
+    width: 22px;
+    height: 22px;
+    min-width: 22px;
+    min-height: 22px;
+    padding: 0;
+    font: bold 14px/1 system-ui, sans-serif;
     cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
 
-.jump-menu-reset:hover { background: rgba(255,255,255,.25); }
+.jump-menu-size-btn:hover { background: rgba(255,255,255,.25); }
+
+.jump-menu-size-val {
+    min-width: 34px;
+    text-align: center;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+}
 
 .jump-toggle-back {
     display: none;
@@ -1689,11 +1770,11 @@
     color: #fff;
     border-radius: 12px;
     padding: 8px 14px;
-    font-size: 17px;
+    font-size: var(--jump-btn-font);
     cursor: pointer;
     transition: background 0.2s, transform 0.15s;
-    min-width: 44px;
-    min-height: 44px;
+    min-width: var(--jump-btn-size);
+    min-height: var(--jump-btn-size);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1704,9 +1785,16 @@
 .jump-controls-left button:hover { background: rgba(255,255,255,0.3); }
 .jump-controls-left button:active { background: rgba(255,255,255,0.5); transform: scale(0.95); }
 
-/* Tombol ADS: ikon SVG teks ADS + garis coret merah */
+/* Tombol ADS: ikon SVG teks ADS + garis coret merah. Ukuran ikon ikut
+   ukuran tombol (--jump-btn-size), jadi tetap proporsional saat dibesarkan. */
 .jump-ads-btn { padding: 8px 10px; }
-.jump-ads-btn svg { display: block; pointer-events: none; }
+.jump-ads-btn svg {
+    display: block;
+    pointer-events: none;
+    width: calc(var(--jump-btn-size) * 0.78);
+    height: auto;
+}
+.jump-ads-btn svg text { font-size: var(--jump-btn-ads-font); }
 
 .jump-ads-btn.is-guarded {
     background: rgba(31,143,78,0.9) !important;
@@ -1731,9 +1819,11 @@
 @media (max-width: 768px) {
     .jump-controls-left { left: 8px; gap: 5px; padding: 4px 6px; }
     .jump-row { gap: 5px; }
+    /* Ukuran tombol dari menu ± (--jump-btn-size) tetap dipakai di mobile;
+       hanya padding/radius yang dikecilkan. */
     .jump-controls-left button {
-        padding: 6px 9px; font-size: 13px;
-        min-width: 38px; min-height: 38px; border-radius: 9px;
+        padding: 6px 9px;
+        border-radius: 9px;
     }
     .jump-close-btn, .jump-switch-btn {
         top: -20px;
@@ -1744,7 +1834,6 @@
     .jump-close-btn { left: 4px; }
     .jump-switch-btn { right: 4px; }
     .jump-ads-btn { padding: 6px 7px; }
-    .jump-ads-btn svg { width: 28px; height: 14px; }
 }
 `;
 
