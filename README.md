@@ -18,7 +18,7 @@ The full Indonesian notes live in [`z_readme.md`](z_readme.md) (named with a
 | `redirectguard.user.js` | 2.0 | Blocks ad redirects + popunders on sites registered in Firebase `adBlockDomains/` |
 | `subautoextract.user.js` | 1.5 | Extracts subtitles from Subsource/SubDL without ZIP |
 | `twitterdomainguard.user.js` | 4.6 | Blocks "gocek" domains from X/Twitter |
-| `videojumpguard.user.js` | 1.8 | **Combined**: video jump controls + redirect guard in one script |
+| `videojumpguard.user.js` | 1.9 | **Combined**: video jump controls + redirect guard in one script |
 | `universalvideojump.user.js` | 11.0 | Video jump buttons, volume, and an "ADS crossed out" button that registers the current site for `redirectguard` |
 | `yt-ytmusic-premium.user.js` | 3.2 | Premium logo on YouTube & YouTube Music |
 
@@ -163,6 +163,12 @@ with the same name after updating, just delete the old one once.
   Previously both kinds of data were mixed in one `notes/` node and the web app
   had to guess from the `type` field.
 - Button mode (−5/+5, all, etc.) now persists across reloads.
+
+### `videojumpguard` → 1.9
+- **Sort A-Z/Z-A dihapus** dari menu ± (daftar balik ke urutan default script).
+- **Blur background panel dihapus** (`backdrop-filter`): panel jadi flat transparan
+  hitam 15%, render lebih ringan.
+- Reset tetap: checklist semua + ukuran balik default.
 
 ### `videojumpguard` → 1.8
 - **Menu ± sekarang full English** (label, tooltips, toast). "Tampilkan semua"

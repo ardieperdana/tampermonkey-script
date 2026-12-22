@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         #day Video Jump + Guard
 // @namespace    jump5s
-// @version      1.8
+// @version      1.9
 // @icon         https://images.icon-icons.com/1094/PNG/512/fastforward1_78486.png
 // @updateURL    https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/videojumpguard.user.js
 // @downloadURL  https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/videojumpguard.user.js
@@ -29,7 +29,7 @@
       One panel, no modes. Every button is visible at first:
         ADS | -30 -5 +5 +30 2x | ♫- ♫ ♫+ 1x
       The ± button (top right) opens a menu: tick which buttons stay
-      visible, sort them A-Z/Z-A, reset, and set the button size (± px).
+      visible, reset, and set the button size (± px).
       Everything is stored per browser (GM_setValue), so each machine
       can have its own layout and size.
 
@@ -655,25 +655,6 @@
     ];
     const ALL_BTN_IDS = BTN_DEFS.map((b) => b.id);
     const BTN_VIS_KEY = 'jumpBtnVis';
-    // Urutan tombol di menu: 'asc' (A-Z) atau 'desc' (Z-A). Disimpan per browser.
-    const BTN_SORT_KEY = 'jumpBtnSort';
-
-    function loadSortDir() {
-        const v = GM_getValue(BTN_SORT_KEY, 'asc');
-        return v === 'desc' ? 'desc' : 'asc';
-    }
-
-    let sortDir = loadSortDir();
-
-    function saveSortDir() {
-        GM_setValue(BTN_SORT_KEY, sortDir);
-    }
-
-    // Daftar tombol sesuai urutan sort saat ini.
-    function sortedBtnDefs() {
-        const arr = BTN_DEFS.slice().sort((a, b) => a.label.localeCompare(b.label));
-        return sortDir === 'desc' ? arr.reverse() : arr;
-    }
 
     function loadBtnVis() {
         try {
@@ -1276,7 +1257,7 @@
         const switchBtn = document.createElement('button');
         switchBtn.className = 'jump-switch-btn';
         switchBtn.textContent = '±';
-        switchBtn.title = 'Show/hide buttons, sort, size';
+        switchBtn.title = 'Show/hide buttons, size';
         switchBtn.onclick = (e) => {
             e.stopPropagation();
             toggleMenu();
@@ -1289,7 +1270,7 @@
         menu.className = 'jump-menu';
         menu.style.display = 'none';
 
-        /* Baris judul + tombol sort & reset */
+        /* Baris judul + tombol reset */
         const menuHead = document.createElement('div');
         menuHead.className = 'jump-menu-head';
 
@@ -1298,22 +1279,15 @@
         menuTitle.textContent = 'Visible buttons';
         menuHead.appendChild(menuTitle);
 
-        const sortBtn = document.createElement('button');
-        sortBtn.className = 'jump-menu-sort';
-        sortBtn.title = 'Sort A-Z / Z-A';
-        menuHead.appendChild(sortBtn);
-
         const resetBtn = document.createElement('button');
         resetBtn.className = 'jump-menu-reset';
         resetBtn.textContent = 'Reset';
-        resetBtn.title = 'Show all buttons, sort A-Z, size back to default';
+        resetBtn.title = 'Show all buttons, size back to default';
         resetBtn.onclick = (e) => {
             e.stopPropagation();
-            // Checklist semua + sort balik A-Z + ukuran balik default.
+            // Checklist semua + ukuran balik default.
             for (const id of ALL_BTN_IDS) btnVis[id] = true;
             saveBtnVis();
-            sortDir = 'asc';
-            saveSortDir();
             btnSize = BTN_SIZE_DEFAULT;
             saveBtnSize();
             applyBtnSize();
@@ -1325,14 +1299,14 @@
 
         menu.appendChild(menuHead);
 
-        /* Daftar tombol (checkbox), di-sort A-Z/Z-A */
+        /* Daftar tombol (checkbox) */
         const menuList = document.createElement('div');
         menuList.className = 'jump-menu-list';
         menu.appendChild(menuList);
 
         function renderMenuRows() {
             menuList.innerHTML = '';
-            for (const def of sortedBtnDefs()) {
+            for (const def of BTN_DEFS) {
                 const row = document.createElement('label');
                 row.className = 'jump-menu-row';
 
@@ -1354,20 +1328,7 @@
                 row.appendChild(txt);
                 menuList.appendChild(row);
             }
-            syncSortBtn();
         }
-
-        function syncSortBtn() {
-            sortBtn.textContent = sortDir === 'asc' ? 'A-Z ↓' : 'Z-A ↑';
-            sortBtn.setAttribute('aria-sort', sortDir === 'asc' ? 'ascending' : 'descending');
-        }
-
-        sortBtn.onclick = (e) => {
-            e.stopPropagation();
-            sortDir = sortDir === 'asc' ? 'desc' : 'asc';
-            saveSortDir();
-            renderMenuRows();
-        };
 
         renderMenuRows();
 
@@ -1725,8 +1686,6 @@
     padding: 6px 8px;
     border-radius: 14px;
     background: rgba(0,0,0,0.15);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
     cursor: grab;
     overflow: visible;
     box-sizing: border-box;
@@ -1844,7 +1803,6 @@
     padding: 0;
 }
 
-.jump-menu-sort,
 .jump-menu-reset {
     background: rgba(255,255,255,.12);
     color: #fff;
@@ -1856,7 +1814,6 @@
     white-space: nowrap;
 }
 
-.jump-menu-sort:hover,
 .jump-menu-reset:hover { background: rgba(255,255,255,.25); }
 
 .jump-menu-list { max-height: 40vh; overflow-y: auto; }
@@ -1940,8 +1897,6 @@
 
 .jump-controls-left.hidden {
     background: transparent;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
     padding: 0;
     width: 35px;
     height: 35px;

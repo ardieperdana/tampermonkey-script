@@ -3,26 +3,17 @@
 const fs = require('fs');
 const src = fs.readFileSync(process.argv[2] || 'videojumpguard.user.js', 'utf8');
 
-// --- BTN_DEFS + sortedBtnDefs ---
 const defsMatch = src.match(/const BTN_DEFS = (\[[\s\S]*?\]);/);
 const BTN_DEFS = eval(defsMatch[1]);
-function sortedBtnDefs(sortDir) {
-    const arr = BTN_DEFS.slice().sort((a, b) => a.label.localeCompare(b.label));
-    return sortDir === 'desc' ? arr.reverse() : arr;
-}
-
-const asc = sortedBtnDefs('asc').map((d) => d.id);
-const desc = sortedBtnDefs('desc').map((d) => d.id);
 
 const assert = (cond, msg) => {
     if (!cond) { console.error('FAIL:', msg); process.exitCode = 1; }
     else console.log('ok  :', msg);
 };
 
-assert(asc.length === BTN_DEFS.length, 'sort keeps every button');
-assert(JSON.stringify(asc) === JSON.stringify(desc.slice().reverse()), 'desc is the reverse of asc');
-assert(new Set(asc).size === asc.length, 'no duplicates');
-assert(asc.join() === BTN_DEFS.slice().sort((a, b) => a.label.localeCompare(b.label)).map((d) => d.id).join(), 'asc is label A-Z');
+assert(BTN_DEFS.length > 0, 'BTN_DEFS is not empty');
+assert(new Set(BTN_DEFS.map((d) => d.id)).size === BTN_DEFS.length, 'no duplicate button ids');
+assert(BTN_DEFS.every((d) => typeof d.label === 'string' && d.label), 'every button has a label');
 
 // --- clamp ukuran tombol ---
 const BTN_SIZE_MIN = 30, BTN_SIZE_MAX = 70;
