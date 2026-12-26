@@ -14,7 +14,7 @@ The full Indonesian notes live in [`z_readme.md`](z_readme.md) (named with a
 |---|---|---|
 | `4play.to-quick.user.js` | 8.0 | Auto-comment + anti-adblock for 4play.to |
 | `heavenlydistrict-quick.user.js` | 6.0 | Auto-comment + auto-like + anti-adblock |
-| `instmod-redirect.user.js` | 1.1 | Redirects `instmod.com` → `instamod.app` |
+| `instmod-redirect.user.js` | 1.2 | Opens real download links (Mediafire/Drive) without countdown/ads; redirects `instmod.com` → `instamod.app` |
 | `redirectguard.user.js` | 2.0 | Blocks ad redirects + popunders on sites registered in Firebase `adBlockDomains/` |
 | `subautoextract.user.js` | 1.5 | Extracts subtitles from Subsource/SubDL without ZIP |
 | `twitterdomainguard.user.js` | 4.6 | Blocks "gocek" domains from X/Twitter |
@@ -63,6 +63,12 @@ with the same name after updating, just delete the old one once.
   `ytd-logo svg/img` + `#logo-container svg/img` (verified in headless
   Chromium against the live DOM: original logo `display: none`, only the
   premium logo remains).
+
+### `instmod-redirect` → 1.2
+- No more countdown: `instmod.com` is redirected straight to `instamod.app` at `document-start`.
+- On `instamod.app`: force-sets the `_DL` / `_DLo` cookies and adds the `onDL onDLo` body classes so `.app_l` is visible immediately.
+- Every `.app_l a[href]` has its comma-separated href rewritten to the real target (ad segment `do.fantastindents.com` stripped) → Mediafire / Drive link.
+- Opens all `<details>` and prints the real URL as copyable text under each link.
 
 ### `instmod-redirect` → 1.1
 - Removed the junk `@match` for `raw.githubusercontent.com`.
