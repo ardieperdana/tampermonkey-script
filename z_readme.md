@@ -15,13 +15,29 @@ Semua `@namespace` yang menunjuk GitHub memakai `https://github.com/ardieperdana
 |---|---|---|
 | `4play.to-quick.user.js` | 8.0 | Auto-komentar + anti-adblock untuk 4play.to |
 | `heavenlydistrict-quick.user.js` | 6.0 | Auto-komentar + auto-like + anti-adblock |
-| `instmod-redirect.user.js` | 1.1 | Redirect `instmod.com` → `instamod.app` |
-| `redirectguard.user.js` | 2.0 | Blokir redirect iklan + popunder di situs yang terdaftar di Firebase `adBlockDomains/` |
+| `instmod-redirect.user.js` | 1.4 | Menampilkan link download asli (Mediafire/Drive) langsung di `instmod.com` tanpa countdown/iklan |
+| `redirectguard.user.js` | 2.1 | ⚠️ **Deprecated** (digantikan `videojumpguard`) — Blokir redirect iklan + popunder di situs yang terdaftar di Firebase `adBlockDomains/` |
 | `subautoextract.user.js` | 1.5 | Ekstrak subtitle dari Subsource/SubDL tanpa ZIP |
 | `twitterdomainguard.user.js` | 4.6 | Blokir domain "gocek" dari X/Twitter |
-| `videojumpguard.user.js` | 1.5 | **Gabungan**: kontrol jump video + redirect guard dalam satu script |
-| `universalvideojump.user.js` | 11.0 | Tombol lompat video, volume, dan tombol "ADS dicoret" untuk mendaftarkan situs ke `redirectguard` |
+| `videojumpguard.user.js` | 2.0 | **Gabungan**: kontrol jump video + redirect guard dalam satu script |
+| `universalvideojump.user.js` | 11.1 | ⚠️ **Deprecated** (digantikan `videojumpguard`) — Tombol lompat video, volume, dan tombol "ADS dicoret" untuk mendaftarkan situs ke guard |
 | `yt-ytmusic-premium.user.js` | 3.2 | Logo premium di YouTube & YouTube Music |
+
+### Script yang sudah deprecated
+
+`universalvideojump.user.js` + `redirectguard.user.js` tetap disimpan di repo
+supaya instalasi lama tidak rusak, tapi semua fiturnya sudah ada di
+`videojumpguard.user.js`:
+
+- tombol lompat, volume, speed 0.5x/1x/2x, menu ±, ukuran tombol
+- redirect guard dengan daftar Firebase `adBlockDomains/` yang sama
+- tombol "ADS dicoret" untuk mendaftarkan situs yang sedang dibuka
+- sinkron daftar guard instan antar-tab
+
+**Disarankan:** nonaktifkan atau hapus kedua script lama di dashboard
+Tampermonkey dan pakai `videojumpguard.user.js` saja, supaya panel tidak dobel
+di halaman video. File lama tetap dapat perbaikan sinkronisasi tab (2.1 /
+11.1), tapi tidak akan dapat fitur baru.
 
 ## Auto-update & notifikasi
 
@@ -55,6 +71,33 @@ dengan nama sama, hapus yang lama sekali saja.
 
 ## Perbaikan v8/v6/v1.x/v4/v9/v3.x
 
+### `videojumpguard` → 2.0
+- **Sinkron daftar situs dijaga antar-tab (instan).**
+  `GM_addValueChangeListener` sekarang memantau cache bersama
+  (`dayAdBlockCache`) dan, di mode lokal, daftar lokal (`dayAdBlockDomains`).
+  Saat tab lain menambah situs lewat tombol ADS (atau refresh daftar
+  Firebase), semua tab yang terbuka langsung mengevaluasi ulang `guarded`,
+  memasang/melepas guard, dan memperbarui warna tombol ADS **tanpa reload**
+  dan tanpa menunggu TTL cache.
+- `@grant GM_addValueChangeListener` baru (butuh Tampermonkey 4.14+; manager
+  lama dideteksi lalu dilewati dengan aman).
+- `applyListUpdate()` memusatkan pembaruan daftar; `addToGuardList()` sekarang
+  juga menulis cache supaya tab lain langsung dapat daftar terbaru.
+- Watcher daftar dipasang lewat `watchListChanges()` sebelum
+  `refreshList({ force: true })` pertama.
+
+### `redirectguard` → 2.1 (deprecated)
+- Sinkron antar-tab `GM_addValueChangeListener` yang sama seperti
+  `videojumpguard` 2.0 (cache `dayAdBlockCache` + lokal `dayAdBlockDomains`).
+- Hanya untuk instalasi lama — pakai `videojumpguard` sebagai gantinya.
+
+### `universalvideojump` → 11.1 (deprecated)
+- `@grant GM_addValueChangeListener` baru.
+- Saat menambah situs (mode cloud maupun lokal), cache bersama
+  (`dayAdBlockCache`) ikut ditulis sehingga `redirectguard` / `videojumpguard`
+  di tab lain langsung berubah lewat value-change listener.
+- Hanya untuk instalasi lama — pakai `videojumpguard` sebagai gantinya.
+
 ### `yt-ytmusic-premium` → 3.2
 - Perbaikan "logo numpuk" di YouTube: SVG logo asli ada **di dalam
   `<ytd-logo>`**, bukan anak langsung `#logo`, jadi selector lama
@@ -63,6 +106,30 @@ dengan nama sama, hapus yang lama sekali saja.
   `ytd-logo svg/img` + `#logo-container svg/img` (sudah diverifikasi di
   Chromium headless dengan DOM asli: logo asli `display: none`, hanya logo
   premium yang tersisa).
+
+### `instmod-redirect` → 1.4
+- Menambahkan metadata `@updateURL` / `@downloadURL` yang belum ada, supaya
+  Tampermonkey bisa auto-update dari repo ini seperti script lain.
+
+### `instmod-redirect` → 1.3
+- Tidak redirect ke `instamod.app` lagi (halaman itu lambat dimuat) — link muncul
+  langsung di halaman `instmod.com`.
+- Mengambil HTML `instamod.app` dengan `GM_xmlhttpRequest` (bebas CORS), mem-parse
+  `.app_l details`, membuang segmen iklan `do.fantastindents.com` dari `href`
+  yang dipisah koma, lalu menampilkan URL Mediafire/Drive asli ke
+  `#MirrorLinks` di halaman sekarang.
+- Countdown (`generate`/`generate2`/`generate3`) dan gate cookie `_DL` 8 detik
+  tidak pernah terpicu.
+
+### `instmod-redirect` → 1.2
+- Tanpa countdown: `instmod.com` langsung di-redirect ke `instamod.app` saat
+  `document-start`.
+- Di `instamod.app`: cookie `_DL` / `_DLo` dipaksa di-set dan class body
+  `onDL onDLo` ditambahkan supaya `.app_l` langsung tampil.
+- Setiap `.app_l a[href]` diubah ke target aslinya (segmen iklan
+  `do.fantastindents.com` dibuang) → link Mediafire / Drive.
+- Semua `<details>` dibuka dan URL asli dicetak sebagai teks yang bisa di-copy
+  di bawah tiap link.
 
 ### `instmod-redirect` → 1.1
 - `@match` sampah ke `raw.githubusercontent.com` dihapus.
@@ -157,6 +224,40 @@ dengan nama sama, hapus yang lama sekali saja.
   Sebelumnya dua jenis data itu nyampur di satu node `notes/` dan web app
   harus menebak dari field `type`.
 - Mode tombol (−5/+5, semua, dll) sekarang tersimpan antar reload.
+
+### `videojumpguard` → 1.9
+- **Sort A-Z/Z-A di menu ± dihapus** (daftar balik ke urutan default script).
+- **Blur background panel dihapus** (`backdrop-filter`): panel jadi flat
+  transparan hitam 15%, render lebih ringan.
+- Reset tetap: checklist semua + ukuran balik default.
+
+### `videojumpguard` → 1.8
+- **Menu ± sekarang full English** (label, tooltip, toast). "Tampilkan semua"
+  diganti tombol **Reset** yang mengembalikan checklist semua, sort A-Z, dan
+  ukuran tombol ke default.
+- **Sort daftar tombol**: tombol `A-Z ↓` / `Z-A ↑` di header menu (disimpan
+  per browser, key `jumpBtnSort`).
+- **Menu tidak lagi menutupi panel**: saat menu terbuka, panel digeser ke kiri
+  (`menu-open`), jadi tombol-tombol panel tetap kelihatan.
+- **ADS flash**: kalau guard memblokir redirect iklan (window.open, `_blank`,
+  navigasi, submit, meta refresh), badge "ads coret" kecil menyala di pojok
+  tombol ADS selama 3 detik.
+- Test logika menu di `tools/test-vjg-menu.js` (sort, clamp ukuran, default vis).
+
+### `videojumpguard` → 1.7
+- Menu ±: tombol **"Tampilkan semua" dihapus**, diganti pengatur **ukuran
+  tombol** (−/+ per 4px, rentang **30–70px**, default 44px). Ukuran ikut
+  tersimpan per browser (`GM_setValue` key `jumpBtnSize`).
+- Ukuran tombol jadi CSS variable `--jump-btn-size`; font tombol, ikon ADS, dan
+  tombol speed menyesuaikan otomatis. Di mobile ukuran pilihan user tetap dipakai.
+
+### `videojumpguard` → 1.6
+- **Mode/switch ⇄ dihapus.** Semua tombol tampil di awal:
+  `ADS | -30 -5 +5 +30 2x | ♫- ♫ ♫+ 1x`.
+- **Menu ± baru** (klik ikon ± di pojok kanan atas panel): daftar centang per
+  tombol (ADS, -30, -5, +5, +30, 2x, volume -, mute, volume +, speed). Baris
+  yang semua tombolnya dimatikan ikut hilang.
+- Pilihan tombol **disimpan per browser** (`GM_setValue` key `jumpBtnVis`).
 
 ### `videojumpguard` → 1.5
 - **Speed siklus kini hanya 3 nilai: 0.5 → 1 → 2** (0.75/1.25/1.5 dihapus).

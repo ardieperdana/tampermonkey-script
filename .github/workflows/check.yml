@@ -1,0 +1,29 @@
+name: userscript checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Syntax check all userscripts
+        run: |
+          set -euo pipefail
+          for f in *.user.js; do
+            node --check "$f"
+          done
+
+      - name: Menu logic test (videojumpguard)
+        run: node tools/test-vjg-menu.js videojumpguard.user.js
+
+      - name: Repo metadata + README version sync check
+        run: node tools/check-repo.mjs

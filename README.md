@@ -14,13 +14,29 @@ The full Indonesian notes live in [`z_readme.md`](z_readme.md) (named with a
 |---|---|---|
 | `4play.to-quick.user.js` | 8.0 | Auto-comment + anti-adblock for 4play.to |
 | `heavenlydistrict-quick.user.js` | 6.0 | Auto-comment + auto-like + anti-adblock |
-| `instmod-redirect.user.js` | 1.3 | Shows the real download links (Mediafire/Drive) inline on `instmod.com` without countdown/ads |
-| `redirectguard.user.js` | 2.0 | Blocks ad redirects + popunders on sites registered in Firebase `adBlockDomains/` |
+| `instmod-redirect.user.js` | 1.4 | Shows the real download links (Mediafire/Drive) inline on `instmod.com` without countdown/ads |
+| `redirectguard.user.js` | 2.1 | ⚠️ **Deprecated** (superseded by `videojumpguard`) — Blocks ad redirects + popunders on sites registered in Firebase `adBlockDomains/` |
 | `subautoextract.user.js` | 1.5 | Extracts subtitles from Subsource/SubDL without ZIP |
 | `twitterdomainguard.user.js` | 4.6 | Blocks "gocek" domains from X/Twitter |
-| `videojumpguard.user.js` | 1.9 | **Combined**: video jump controls + redirect guard in one script |
-| `universalvideojump.user.js` | 11.0 | Video jump buttons, volume, and an "ADS crossed out" button that registers the current site for `redirectguard` |
+| `videojumpguard.user.js` | 2.0 | **Combined**: video jump controls + redirect guard in one script |
+| `universalvideojump.user.js` | 11.1 | ⚠️ **Deprecated** (superseded by `videojumpguard`) — Video jump buttons, volume, and an "ADS crossed out" button that registers the current site for `redirectguard` |
 | `yt-ytmusic-premium.user.js` | 3.2 | Premium logo on YouTube & YouTube Music |
+
+### Deprecated scripts
+
+`universalvideojump.user.js` + `redirectguard.user.js` are kept in the repo
+so existing installs do not break, but everything they do is now in
+`videojumpguard.user.js`:
+
+- jump buttons, volume, 0.5x/1x/2x speed, ± menu, button size
+- redirect guard with the same Firebase `adBlockDomains/` list
+- the "ADS crossed out" button that registers the current site
+- instant cross-tab sync of the guard list
+
+**Recommended:** disable or uninstall both old scripts in the Tampermonkey
+dashboard and keep only `videojumpguard.user.js`, otherwise two panels appear
+on video pages. The old files will still receive the cross-tab sync fix (2.1 /
+11.1) but no new features.
 
 ## Auto-update & notifications
 
@@ -55,6 +71,32 @@ with the same name after updating, just delete the old one once.
 
 ## Fix log v8/v6/v1.x/v4/v9/v3.x
 
+### `videojumpguard` → 2.0
+- **Instant cross-tab / cross-tab-device sync** of the guarded-site list.
+  `GM_addValueChangeListener` now watches the shared cache (`dayAdBlockCache`)
+  and, in local mode, the local list (`dayAdBlockDomains`). When another tab
+  adds a site with the ADS button (or refreshes the Firebase list), every open
+  tab re-evaluates `guarded`, installs/tears down guards and updates the ADS
+  button color **without reload** and without waiting for the cache TTL.
+- New `@grant GM_addValueChangeListener` (requires Tampermonkey 4.14+; older
+  managers are detected and skipped safely).
+- `applyListUpdate()` centralizes list updates; `addToGuardList()` now also
+  writes the cache so other tabs get the new list immediately.
+- List watcher is wired in `watchListChanges()` before the initial
+  `refreshList({ force: true })`.
+
+### `redirectguard` → 2.1 (deprecated)
+- Same `GM_addValueChangeListener` cross-tab sync as `videojumpguard` 2.0
+  (cache `dayAdBlockCache` + local `dayAdBlockDomains`).
+- Kept for existing installs only — use `videojumpguard` instead.
+
+### `universalvideojump` → 11.1 (deprecated)
+- New `@grant GM_addValueChangeListener`.
+- When adding a site (cloud or local mode) it also writes the shared cache
+  (`dayAdBlockCache`) so `redirectguard` / `videojumpguard` in other tabs
+  switch immediately via the value-change listener.
+- Kept for existing installs only — use `videojumpguard` instead.
+
 ### `yt-ytmusic-premium` → 3.2
 - Fixed the "double/stacked logo" on YouTube: the real logo SVG lives **inside
   `<ytd-logo>`**, not as a direct child of `#logo`, so the old selector
@@ -63,6 +105,10 @@ with the same name after updating, just delete the old one once.
   `ytd-logo svg/img` + `#logo-container svg/img` (verified in headless
   Chromium against the live DOM: original logo `display: none`, only the
   premium logo remains).
+
+### `instmod-redirect` → 1.4
+- Added missing `@updateURL` / `@downloadURL` metadata so Tampermonkey can
+  auto-update the script from this repo like the others.
 
 ### `instmod-redirect` → 1.3
 - No redirect to `instamod.app` anymore (that page was slow to load) — link muncul langsung di halaman `instmod.com`.

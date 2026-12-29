@@ -1,13 +1,14 @@
 // ==UserScript==
 // @name         #day Universal Video Jump
 // @namespace    jump5s
-// @version      11.0
+// @version      11.1
 // @icon         https://images.icon-icons.com/1094/PNG/512/fastforward1_78486.png
 // @updateURL    https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/universalvideojump.user.js
 // @downloadURL  https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/universalvideojump.user.js
 // @match        *://*/*
 // @grant        GM_setValue
 // @grant        GM_getValue
+// @grant        GM_addValueChangeListener
 // @grant        GM_xmlhttpRequest
 // @connect      test-36da0.firebaseio.com
 // @connect      identitytoolkit.googleapis.com
@@ -263,6 +264,12 @@
         GM_setValue(LOCAL_KEY, JSON.stringify(arr));
     }
 
+    // Saat Firebase belum aktif / mode lokal: tulis juga cache yang dibaca
+    // redirectguard lama supaya guard di tab lain langsung kebaca.
+    function syncLocalCache(list) {
+        GM_setValue('dayAdBlockCache', { list, exp: Date.now() + 3600000 });
+    }
+
     // --- daftar (untuk cek "sudah ada") ---
     async function getList() {
         if (!CLOUD) return localList();
@@ -301,6 +308,7 @@
             if (!CLOUD) {
                 list.push(clean);
                 localSave(list);
+                syncLocalCache(list);
                 btn.innerText = '✅';
                 toast('✅ ' + clean + ' dijaga (lokal)');
                 return;
@@ -314,6 +322,10 @@
                 headers: { 'Content-Type': 'application/json' }
             });
             if (r.status !== 200) throw new Error('Tulis Firebase gagal (HTTP ' + r.status + ')');
+
+            // Perbarui cache bersama (dibaca redirectguard / videojumpguard di
+            // tab lain lewat GM_addValueChangeListener) supaya sinkron instan.
+            syncLocalCache(list.concat([clean]));
 
             btn.innerText = '✅';
             toast('🛡 ' + clean + ' dijaga redirectguard');

@@ -1,10 +1,12 @@
 // ==UserScript==
 // @name         #day InstaMod - Buka Link Download Langsung
 // @namespace    https://github.com/ardieperdana
-// @version      1.3
+// @version      1.4
 // @description  Tampilkan link download asli instamod.app langsung di halaman instmod.com tanpa countdown & iklan
 // @author       ardieperdana
 // @icon         https://www.instamod.app/favicon.ico
+// @updateURL    https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/instmod-redirect.user.js
+// @downloadURL  https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/instmod-redirect.user.js
 // @match        *://instmod.com/*
 // @match        *://*.instmod.com/*
 // @match        *://instamod.app/*

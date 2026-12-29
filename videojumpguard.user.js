@@ -1,13 +1,14 @@
 // ==UserScript==
 // @name         #day Video Jump + Guard
 // @namespace    jump5s
-// @version      1.9
+// @version      2.0
 // @icon         https://images.icon-icons.com/1094/PNG/512/fastforward1_78486.png
 // @updateURL    https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/videojumpguard.user.js
 // @downloadURL  https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/videojumpguard.user.js
 // @match        *://*/*
 // @grant        GM_setValue
 // @grant        GM_getValue
+// @grant        GM_addValueChangeListener
 // @grant        GM_xmlhttpRequest
 // @connect      test-36da0.firebaseio.com
 // @connect      identitytoolkit.googleapis.com
@@ -167,6 +168,59 @@
         }
     }
 
+    // Terapkan daftar baru ke guard + UI tanpa reload halaman.
+    function applyListUpdate(list, opts = {}) {
+        guardedList = Array.isArray(list) ? list.filter((v) => typeof v === 'string') : [];
+        if (opts.persist) {
+            if (CLOUD) saveListCache(guardedList);
+            else GM_setValue(LOCAL_KEY, JSON.stringify(guardedList));
+        }
+        const nowGuarded = decideGuarded();
+        if (nowGuarded !== guarded) {
+            guarded = nowGuarded;
+            if (guarded) installGuards(); else syncMuteSet();
+        }
+        if (onGuardChange) onGuardChange(guarded);
+    }
+
+    // GM_addValueChangeListener: kalau tab lain di browser ini mengubah daftar
+    // situs dijaga, tab ini langsung ikut berubah tanpa reload / tunggu TTL.
+    // Dua sumber perubahan:
+    //   - cache `dayAdBlockCache` (ditulis saat refreshList / addToGuardList)
+    //   - daftar lokal `dayAdBlockDomains` di mode tanpa cloud
+    // Non-cloud watcher selalu dipasang supaya tab lain yang menulis daftar
+    // lokal (mis. saat cloud belum aktif) tetap tersinkron.
+    function watchListChanges() {
+        const listen = (key, handler) => {
+            try {
+                if (typeof GM_addValueChangeListener === 'function') {
+                    GM_addValueChangeListener(key, handler);
+                } else if (typeof GM_addValueChangeListener !== 'undefined' && GM_addValueChangeListener && GM_addValueChangeListener.addListener) {
+                    GM_addValueChangeListener.addListener(key, handler);
+                }
+            } catch (e) {
+                log('gagal pasang listener', key, e);
+            }
+        };
+
+        if (CLOUD) {
+            listen(CACHE_KEY, (key, oldValue, newValue) => {
+                log('cache daftar berubah dari tab lain');
+                if (newValue && Array.isArray(newValue.list)) applyListUpdate(newValue.list);
+            });
+        }
+
+        listen(LOCAL_KEY, (key, oldValue, newValue) => {
+            if (CLOUD) return; // mode cloud: cache yang jadi sumber
+            log('daftar lokal berubah dari tab lain');
+            try {
+                applyListUpdate(JSON.parse(newValue || '[]'));
+            } catch (e) {
+                log('daftar lokal rusak', e);
+            }
+        });
+    }
+
     // Keputusan sinkron. Kalau cache kosong -> pakai SEED_HOSTS.
     function decideGuarded() {
         if (guardedList.length) return hostMatches(host, guardedList);
@@ -231,13 +285,7 @@
             // Mode lokal: baca ulang dari GM_setValue.
             try {
                 const arr = JSON.parse(GM_getValue(LOCAL_KEY, '[]'));
-                guardedList = Array.isArray(arr) ? arr.filter((v) => typeof v === 'string') : [];
-                const now = decideGuarded();
-                if (now !== guarded) {
-                    guarded = now;
-                    if (guarded) installGuards(); else syncMuteSet();
-                    if (onGuardChange) onGuardChange(guarded);
-                }
+                applyListUpdate(arr);
             } catch (e) {
                 log('gagal baca daftar lokal', e);
             }
@@ -260,16 +308,7 @@
 
             const data = JSON.parse(r.responseText || 'null');
             const list = data ? Object.values(data).filter((v) => typeof v === 'string') : [];
-
-            guardedList = list;
-            saveListCache(list);
-
-            const nowGuarded = decideGuarded();
-            if (nowGuarded !== guarded) {
-                guarded = nowGuarded;
-                if (guarded) installGuards(); else syncMuteSet();
-            }
-            if (onGuardChange) onGuardChange(guarded);
+            applyListUpdate(list, { persist: true });
         } catch (e) {
             log('gagal refresh daftar', e);
         }
@@ -284,8 +323,7 @@
             const arr = JSON.parse(GM_getValue(LOCAL_KEY, '[]'));
             const list = Array.isArray(arr) ? arr : [];
             if (!list.includes(clean)) list.push(clean);
-            GM_setValue(LOCAL_KEY, JSON.stringify(list));
-            guardedList = list;
+            applyListUpdate(list, { persist: true });
             return 'added';
         }
 
@@ -300,7 +338,8 @@
         });
         if (r.status !== 200) throw new Error('Tulis Firebase gagal (HTTP ' + r.status + ')');
 
-        if (!guardedList.includes(clean)) guardedList.push(clean);
+        const list = guardedList.concat(guardedList.includes(clean) ? [] : [clean]);
+        applyListUpdate(list, { persist: true });
         return 'added';
     }
 
@@ -605,6 +644,7 @@
     loadList();
     guarded = decideGuarded();
     if (guarded) installGuards();
+    watchListChanges();
     refreshList({ force: true });
 
     window.addEventListener('pageshow', () => {

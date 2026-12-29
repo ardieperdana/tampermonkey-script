@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         #day Redirect Guard (Video Player)
 // @namespace    https://github.com/ardieperdana
-// @version      2.0
+// @version      2.1
 // @description  Blokir redirect iklan + popunder di player video. Aktif HANYA di situs yang terdaftar di Firebase adBlockDomains/ (daftarkan lewat ikon ADS dicoret di Universal Video Jump).
 // @author       day
 // @updateURL    https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/redirectguard.user.js
@@ -9,6 +9,7 @@
 // @match        *://*/*
 // @grant        GM_setValue
 // @grant        GM_getValue
+// @grant        GM_addValueChangeListener
 // @grant        GM_xmlhttpRequest
 // @connect      test-36da0.firebaseio.com
 // @connect      identitytoolkit.googleapis.com
@@ -169,6 +170,49 @@
 
     let guarded = decideGuarded();
 
+    // Terapkan daftar baru + ubah status guard tanpa reload.
+    function applyListUpdate(list, opts = {}) {
+        guardedList = Array.isArray(list) ? list.filter((v) => typeof v === 'string') : [];
+        if (opts.persist && CLOUD) saveCache(guardedList);
+        const nowGuarded = decideGuarded();
+        if (nowGuarded !== guarded) {
+            guarded = nowGuarded;
+            log('status guard berubah ->', guarded);
+            if (!guarded) teardown();
+            else install();
+        }
+    }
+
+    // Sinkron antar-tab: kalau tab lain mengubah cache daftar (dari tombol
+    // ADS atau refresh Firebase), tab ini langsung ikut tanpa reload.
+    function watchListChanges() {
+        const listen = (key, handler) => {
+            try {
+                if (typeof GM_addValueChangeListener === 'function') {
+                    GM_addValueChangeListener(key, handler);
+                } else if (typeof GM_addValueChangeListener !== 'undefined' && GM_addValueChangeListener && GM_addValueChangeListener.addListener) {
+                    GM_addValueChangeListener.addListener(key, handler);
+                }
+            } catch (e) {
+                log('gagal pasang listener', key, e);
+            }
+        };
+        if (CLOUD) {
+            listen(CACHE_KEY, (key, oldValue, newValue) => {
+                log('cache daftar berubah dari tab lain');
+                if (newValue && Array.isArray(newValue.list)) applyListUpdate(newValue.list);
+            });
+        }
+        listen('dayAdBlockDomains', (key, oldValue, newValue) => {
+            if (CLOUD) return;
+            try {
+                applyListUpdate(JSON.parse(newValue || '[]'));
+            } catch (e) {
+                log('daftar lokal rusak', e);
+            }
+        });
+    }
+
     /* ---------------------- TRANSPORT (Firebase) ---------------------- */
 
     let tokenPromise = null;
@@ -218,15 +262,7 @@
             // Mode lokal: baca ulang daftar dari GM_setValue (sinkron, murah).
             try {
                 const arr = JSON.parse(GM_getValue('dayAdBlockDomains', '[]'));
-                const list = Array.isArray(arr) ? arr.filter((v) => typeof v === 'string') : [];
-                guardedList = list;
-                const nowGuarded = decideGuarded();
-                if (nowGuarded !== guarded) {
-                    guarded = nowGuarded;
-                    log('status guard berubah (lokal) ->', guarded);
-                    if (!guarded) teardown();
-                    else install();
-                }
+                applyListUpdate(arr);
             } catch (e) {
                 log('gagal baca daftar lokal', e);
             }
@@ -248,17 +284,7 @@
 
             const data = JSON.parse(r.responseText || 'null');
             const list = data ? Object.values(data).filter((v) => typeof v === 'string') : [];
-
-            guardedList = list;
-            saveCache(list);
-
-            const nowGuarded = decideGuarded();
-            if (nowGuarded !== guarded) {
-                guarded = nowGuarded;
-                log('status guard berubah ->', guarded);
-                if (!guarded) teardown();
-                else install();
-            }
+            applyListUpdate(list, { persist: true });
         } catch (e) {
             log('gagal refresh daftar', e);
         }
@@ -582,6 +608,7 @@
     // 3. Refresh daftar (Firebase, atau GM_setValue di mode lokal).
     //    Sengaja tidak menunggu cache basi, karena situs yang baru
     //    didaftarkan lewat UJ harus cepat kebaca.
+    watchListChanges();
     refreshList({ force: true });
 
     // 4. Kalau top document mengambil alih (bfcache), cek ulang.
