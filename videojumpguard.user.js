@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         #day Video Jump + Guard
 // @namespace    jump5s
-// @version      2.0
+// @version      2.1
 // @icon         https://images.icon-icons.com/1094/PNG/512/fastforward1_78486.png
 // @updateURL    https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/videojumpguard.user.js
 // @downloadURL  https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/videojumpguard.user.js
@@ -46,9 +46,9 @@
      The panel is installed in whichever frame owns the <video>, so
      players that put the video inside an iframe (viyde.com, etc.)
      still get a panel.
-   - The old scripts (universalvideojump, redirectguard) are NOT
-     removed, but they should be disabled in the Tampermonkey
-     dashboard so panels don't double up.
+   - The old scripts (universalvideojump, redirectguard) were removed
+     from the repo; if they are still installed in the Tampermonkey
+     dashboard, disable/uninstall them so panels don't double up.
    ============================================================================ */
 
 (() => {

@@ -15,17 +15,15 @@ The full Indonesian notes live in [`z_readme.md`](z_readme.md) (named with a
 | `4play.to-quick.user.js` | 8.0 | Auto-comment + anti-adblock for 4play.to |
 | `heavenlydistrict-quick.user.js` | 6.0 | Auto-comment + auto-like + anti-adblock |
 | `instmod-redirect.user.js` | 1.4 | Shows the real download links (Mediafire/Drive) inline on `instmod.com` without countdown/ads |
-| `redirectguard.user.js` | 2.1 | ⚠️ **Deprecated** (superseded by `videojumpguard`) — Blocks ad redirects + popunders on sites registered in Firebase `adBlockDomains/` |
 | `subautoextract.user.js` | 1.5 | Extracts subtitles from Subsource/SubDL without ZIP |
 | `twitterdomainguard.user.js` | 4.6 | Blocks "gocek" domains from X/Twitter |
-| `videojumpguard.user.js` | 2.0 | **Combined**: video jump controls + redirect guard in one script |
-| `universalvideojump.user.js` | 11.1 | ⚠️ **Deprecated** (superseded by `videojumpguard`) — Video jump buttons, volume, and an "ADS crossed out" button that registers the current site for `redirectguard` |
+| `videojumpguard.user.js` | 2.1 | **Combined**: video jump controls + redirect guard in one script |
 | `yt-ytmusic-premium.user.js` | 3.2 | Premium logo on YouTube & YouTube Music |
 
-### Deprecated scripts
+### Removed scripts (superseded by `videojumpguard`)
 
-`universalvideojump.user.js` + `redirectguard.user.js` are kept in the repo
-so existing installs do not break, but everything they do is now in
+`universalvideojump.user.js` (last: 11.1) and `redirectguard.user.js`
+(last: 2.1) were removed from this repo. Everything they did now lives in
 `videojumpguard.user.js`:
 
 - jump buttons, volume, 0.5x/1x/2x speed, ± menu, button size
@@ -33,10 +31,9 @@ so existing installs do not break, but everything they do is now in
 - the "ADS crossed out" button that registers the current site
 - instant cross-tab sync of the guard list
 
-**Recommended:** disable or uninstall both old scripts in the Tampermonkey
-dashboard and keep only `videojumpguard.user.js`, otherwise two panels appear
-on video pages. The old files will still receive the cross-tab sync fix (2.1 /
-11.1) but no new features.
+If you still have them installed in Tampermonkey, delete/disable them in the
+dashboard and keep only `videojumpguard.user.js` (otherwise two panels appear
+on video pages). Old copies are still in git history if ever needed.
 
 ## Auto-update & notifications
 

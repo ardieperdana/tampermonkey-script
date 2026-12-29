@@ -23,6 +23,10 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const RAW_BASE = 'https://raw.githubusercontent.com/ardieperdana/tampermonkey-script/main/';
 
+// Script lama yang sudah dihapus/digantikan videojumpguard. Kalau file ini
+// muncul lagi, gagal supaya tidak ada duplikat script yang membingungkan.
+const REMOVED_FILES = ['universalvideojump.user.js', 'redirectguard.user.js'];
+
 let failed = false;
 const ok = (cond, msg) => {
   if (cond) console.log('ok  :', msg);
@@ -31,6 +35,9 @@ const ok = (cond, msg) => {
 
 const files = fs.readdirSync(ROOT).filter((f) => f.endsWith('.user.js')).sort();
 ok(files.length > 0, 'ada file *.user.js');
+for (const gone of REMOVED_FILES) {
+  ok(!files.includes(gone), `${gone} sudah dihapus (digantikan videojumpguard)`);
+}
 
 const versions = {};
 for (const file of files) {

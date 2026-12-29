@@ -16,17 +16,15 @@ Semua `@namespace` yang menunjuk GitHub memakai `https://github.com/ardieperdana
 | `4play.to-quick.user.js` | 8.0 | Auto-komentar + anti-adblock untuk 4play.to |
 | `heavenlydistrict-quick.user.js` | 6.0 | Auto-komentar + auto-like + anti-adblock |
 | `instmod-redirect.user.js` | 1.4 | Menampilkan link download asli (Mediafire/Drive) langsung di `instmod.com` tanpa countdown/iklan |
-| `redirectguard.user.js` | 2.1 | ⚠️ **Deprecated** (digantikan `videojumpguard`) — Blokir redirect iklan + popunder di situs yang terdaftar di Firebase `adBlockDomains/` |
 | `subautoextract.user.js` | 1.5 | Ekstrak subtitle dari Subsource/SubDL tanpa ZIP |
 | `twitterdomainguard.user.js` | 4.6 | Blokir domain "gocek" dari X/Twitter |
-| `videojumpguard.user.js` | 2.0 | **Gabungan**: kontrol jump video + redirect guard dalam satu script |
-| `universalvideojump.user.js` | 11.1 | ⚠️ **Deprecated** (digantikan `videojumpguard`) — Tombol lompat video, volume, dan tombol "ADS dicoret" untuk mendaftarkan situs ke guard |
+| `videojumpguard.user.js` | 2.1 | **Gabungan**: kontrol jump video + redirect guard dalam satu script |
 | `yt-ytmusic-premium.user.js` | 3.2 | Logo premium di YouTube & YouTube Music |
 
-### Script yang sudah deprecated
+### Script yang sudah dihapus (digantikan `videojumpguard`)
 
-`universalvideojump.user.js` + `redirectguard.user.js` tetap disimpan di repo
-supaya instalasi lama tidak rusak, tapi semua fiturnya sudah ada di
+`universalvideojump.user.js` (terakhir: 11.1) dan `redirectguard.user.js`
+(terakhir: 2.1) sudah dihapus dari repo ini. Semua fiturnya sekarang ada di
 `videojumpguard.user.js`:
 
 - tombol lompat, volume, speed 0.5x/1x/2x, menu ±, ukuran tombol
@@ -34,10 +32,9 @@ supaya instalasi lama tidak rusak, tapi semua fiturnya sudah ada di
 - tombol "ADS dicoret" untuk mendaftarkan situs yang sedang dibuka
 - sinkron daftar guard instan antar-tab
 
-**Disarankan:** nonaktifkan atau hapus kedua script lama di dashboard
-Tampermonkey dan pakai `videojumpguard.user.js` saja, supaya panel tidak dobel
-di halaman video. File lama tetap dapat perbaikan sinkronisasi tab (2.1 /
-11.1), tapi tidak akan dapat fitur baru.
+Kalau masih terpasang di Tampermonkey, hapus/nonaktifkan keduanya di dashboard
+dan pakai `videojumpguard.user.js` saja (kalau tidak, panel muncul dobel di
+halaman video). Salinan lama tetap ada di riwayat git kalau suatu saat perlu.
 
 ## Auto-update & notifikasi
 
