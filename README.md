@@ -14,7 +14,7 @@ The full Indonesian notes live in [`z_readme.md`](z_readme.md) (named with a
 |---|---|---|
 | `4play.to-quick.user.js` | 9.0 | One-click unlock (API) + anti-adblock for 4play.to |
 | `heavenlydistrict-quick.user.js` | 7.0 | One-click unlock (API) + auto-like + anti-adblock |
-| `instmod-redirect.user.js` | 1.5 | Shows the real download links (Mediafire/Drive) inline on `instmod.com` without countdown/ads + one-click 🚀 panel (same style as 4play/HD) |
+| `instmod-redirect.user.js` | 1.6 | Shows the real download links (Mediafire/Drive) inline on `instmod.com` without countdown/ads + one-click 🚀 panel grouped per APK version, with a loose-anchor fallback if the site layout changes |
 | `subautoextract.user.js` | 1.5 | Extracts subtitles from Subsource/SubDL without ZIP |
 | `twitterdomainguard.user.js` | 4.6 | Blocks "gocek" domains from X/Twitter |
 | `videojumpguard.user.js` | 2.2 | **Combined**: video jump controls + redirect guard + HLS fallback (hls.js) in one script |

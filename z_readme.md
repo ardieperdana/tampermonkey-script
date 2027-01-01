@@ -13,9 +13,9 @@ Semua `@namespace` yang menunjuk GitHub memakai `https://github.com/ardieperdana
 
 | File | Versi | Fungsi |
 |---|---|---|
-| `4play.to-quick.user.js` | 8.0 | Auto-komentar + anti-adblock untuk 4play.to |
+| `4play.to-quick.user.js` | 9.0 | Unlock sekali klik (API) + anti-adblock untuk 4play.to |
 | `heavenlydistrict-quick.user.js` | 7.0 | Unlock sekali klik (API) + auto-like + anti-adblock |
-| `instmod-redirect.user.js` | 1.4 | Menampilkan link download asli (Mediafire/Drive) langsung di `instmod.com` tanpa countdown/iklan |
+| `instmod-redirect.user.js` | 1.6 | Menampilkan link download asli (Mediafire/Drive) langsung di `instmod.com` tanpa countdown/iklan + tombol 🚀 panel hasil |
 | `subautoextract.user.js` | 1.5 | Ekstrak subtitle dari Subsource/SubDL tanpa ZIP |
 | `twitterdomainguard.user.js` | 4.6 | Blokir domain "gocek" dari X/Twitter |
 | `videojumpguard.user.js` | 2.2 | **Gabungan**: kontrol jump video + redirect guard + HLS fallback (hls.js) dalam satu script |
@@ -119,6 +119,13 @@ dengan nama sama, hapus yang lama sekali saja.
   Chromium headless dengan DOM asli: logo asli `display: none`, hanya logo
   premium yang tersisa).
 
+### `instmod-redirect` → 1.6
+- Fallback `collectLoose`: kalau struktur `.app_l details` berubah, semua anchor
+  yang berisi link asli tetap diambil (judul/summary dipakai sebagai grup).
+- Panel hasil dikelompokkan per versi/judul APK, bisa di-scroll (`max-height: 60vh`),
+  menampilkan nama server, tombol copy per link, dan auto-copy link pertama.
+### `instmod-redirect` → 1.5
+- Tombol `🚀 INSTAMOD` (gaya sama dengan 4play/HD) + panel hasil gelap di kanan bawah.
 ### `instmod-redirect` → 1.4
 - Menambahkan metadata `@updateURL` / `@downloadURL` yang belum ada, supaya
   Tampermonkey bisa auto-update dari repo ini seperti script lain.

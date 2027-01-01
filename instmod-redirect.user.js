@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         #day InstaMod - Buka Link Download Langsung
 // @namespace    https://github.com/ardieperdana
-// @version      1.5
+// @version      1.6
 // @description  Tampilkan link download asli instamod.app langsung di halaman instmod.com tanpa countdown & iklan
 // @author       ardieperdana
 // @icon         https://www.instamod.app/favicon.ico
@@ -34,6 +34,25 @@
        Kumpulkan link asli dari container .app_l details
        (dipakai untuk HTML hasil fetch maupun DOM halaman aktif)
        ============================================================ */
+    // fallback kalau struktur halaman berubah: ambil semua anchor berisi link asli
+    const collectLoose = (root) => {
+        const out = [];
+        const seen = new Set();
+        root.querySelectorAll('a[href]').forEach(a => {
+            const real = realLinks(a.getAttribute('href'));
+            if (!real.length) return;
+            const url = real[0];
+            if (seen.has(url)) return;
+            seen.add(url);
+            const det = a.closest('details');
+            const title = (det?.querySelector('.t')?.textContent || det?.querySelector('summary')?.textContent || '')
+                .replace(/\s+/g, ' ').trim().slice(0, 80);
+            const server = (det?.querySelector('.i span')?.textContent || '').trim();
+            out.push({ server, title, label: a.textContent.trim(), url });
+        });
+        return out;
+    };
+
     const collectFrom = (root) => {
         const out = [];
         const seen = new Set();
@@ -49,7 +68,18 @@
                 out.push({ server, title, label: a.textContent.trim(), url });
             });
         });
-        return out;
+        return out.length ? out : collectLoose(root);
+    };
+
+    // grup per versi/judul APK
+    const groupBy = (links) => {
+        const map = new Map();
+        links.forEach(l => {
+            const k = l.title || 'lainnya';
+            if (!map.has(k)) map.set(k, []);
+            map.get(k).push(l);
+        });
+        return [...map.entries()];
     };
 
     const parse = (html) => collectFrom(new DOMParser().parseFromString(html, 'text/html'));
@@ -68,19 +98,22 @@
                 font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;box-shadow:0 10px 30px rgba(0,0,0,.5)`;
             document.body.appendChild(panel);
         }
-        const rows = links.map(l => `
-            <div style="display:flex;gap:8px;align-items:center;margin:8px 0">
+        const groups = groupBy(links);
+        const rows = groups.map(([title, ls]) => `
+            <div style="margin:10px 0 4px;color:#ff4d6d;font-weight:bold">${esc(title)} <span style="color:#666">(${ls.length})</span></div>
+            ${ls.map(l => `
+            <div style="display:flex;gap:8px;align-items:center;margin:6px 0">
                 <a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer nofollow"
-                   style="flex:1;color:#7fd1ff;word-break:break-all;text-decoration:none">${esc(l.url)}</a>
+                   style="flex:1;color:#7fd1ff;word-break:break-all;text-decoration:none">${esc(l.server ? '[' + l.server + '] ' : '')}${esc(l.url)}</a>
                 <button data-copy="${esc(l.url)}" style="background:#ff4d6d;border:0;color:#fff;border-radius:8px;padding:6px 10px;cursor:pointer">copy</button>
-            </div>`).join('');
+            </div>`).join('')}`).join('');
         panel.innerHTML = `
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
                 <strong style="color:#ff4d6d">INSTAMOD</strong>
                 <span id="day-instmod-close" style="cursor:pointer;color:#888">tutup ✕</span>
             </div>
             <div style="color:#aaa;margin-bottom:8px">${esc(text)}</div>
-            ${rows}`;
+            <div style="max-height:60vh;overflow:auto">${rows}</div>`;
         panel.querySelector('#day-instmod-close').onclick = () => panel.remove();
         panel.querySelectorAll('button[data-copy]').forEach(b => {
             b.onclick = () => navigator.clipboard.writeText(b.dataset.copy)
