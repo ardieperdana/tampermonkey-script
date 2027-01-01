@@ -18,7 +18,7 @@ Semua `@namespace` yang menunjuk GitHub memakai `https://github.com/ardieperdana
 | `instmod-redirect.user.js` | 1.4 | Menampilkan link download asli (Mediafire/Drive) langsung di `instmod.com` tanpa countdown/iklan |
 | `subautoextract.user.js` | 1.5 | Ekstrak subtitle dari Subsource/SubDL tanpa ZIP |
 | `twitterdomainguard.user.js` | 4.6 | Blokir domain "gocek" dari X/Twitter |
-| `videojumpguard.user.js` | 2.1 | **Gabungan**: kontrol jump video + redirect guard dalam satu script |
+| `videojumpguard.user.js` | 2.2 | **Gabungan**: kontrol jump video + redirect guard + HLS fallback (hls.js) dalam satu script |
 | `yt-ytmusic-premium.user.js` | 3.2 | Logo premium di YouTube & YouTube Music |
 
 ### Script yang sudah dihapus (digantikan `videojumpguard`)
@@ -67,6 +67,21 @@ menawarkan update sebagai entri baru. Kalau setelah update ada dua entri
 dengan nama sama, hapus yang lama sekali saja.
 
 ## Perbaikan v8/v6/v1.x/v4/v9/v3.x
+
+### `videojumpguard` → 2.2
+- **Fallback HLS (hls.js) untuk browser tanpa HLS native** — Firefox desktop,
+  Firefox Android, Chrome/Chromium desktop. Kalau `<video>` (atau `<source>`-nya)
+  menunjuk ke file `.m3u8`, script memuat hls.js (jsDelivr → unpkg → cdnjs)
+  lalu memasangnya via `loadSource` + `attachMedia`, sehingga player yang
+  hanya menyediakan `.m3u8` (mis. `xapd.online` `stream.php`) bisa diputar
+  dan tidak menggantung di `readyState 0`.
+- Browser dengan HLS native beneran (Safari/iOS, Chrome Android) tidak
+  diganggu (`canPlayType('application/vnd.apple.mpegurl') === 'probably'`).
+- Video yang muncul belakangan (iframe, SPA) juga ditangani lewat listener
+  `loadstart`/`error`, loop 800 ms, dan scan di `boot()`; satu instance hls.js
+  per video (`WeakMap`/`WeakSet`).
+- Grant/connect baru: `@grant unsafeWindow`, `@connect cdn.jsdelivr.net`,
+  `@connect unpkg.com`, `@connect cdnjs.cloudflare.com`.
 
 ### `videojumpguard` → 2.0
 - **Sinkron daftar situs dijaga antar-tab (instan).**
@@ -157,14 +172,15 @@ dengan nama sama, hapus yang lama sekali saja.
 - `alert()` diganti toast (tidak memblok UI).
 - Nama file disanitasi; `credentials` diperbaiki untuk SubDL.
 
-### `4play.to-quick` → 8.0
-- `sleep()` buta diganti `waitForAny()` → tidak gagal di koneksi lambat.
-- `setInterval(1000)` diganti MutationObserver + debounce (400 ms).
-- Sapuan overlay dibatasi ke `body > div`, tidak lagi seluruh dokumen.
-- Elemen yang berisi `textarea/form/video/input` tidak akan dihapus.
-- `location.reload()` diberi pengaman `sessionStorage` (anti loop).
-- `@match` mencakup subdomain; `@all-frames` dihapus.
-- **Auto-komentar tetap dipertahankan** sesuai permintaan.
+### `4play.to-quick` → 9.0
+- Tidak lagi klik UI: unlock langsung lewat endpoint `/api/posts`
+  (komentar sekali, lalu baca ulang post pertama) → tanpa reload, tanpa scroll.
+- Link tersembunyi dibaca dari `contentHtml` post #1, yang baru dibuka server
+  setelah komentar.
+- Panel hasil menampilkan semua link + tombol copy; link pertama otomatis
+  dicopy.
+- Kalau thread sudah terbuka, tidak komentar lagi.
+- Nuke overlay iklan tetap, masih MutationObserver + debounce.
 
 ### `heavenlydistrict-quick` → 6.0
 - `document.querySelectorAll('*')` + `getComputedStyle()` per elemen **dihapus**.

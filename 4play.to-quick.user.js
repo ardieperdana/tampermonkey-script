@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         #day 4Play AUTO (GODMODE VERSION)
+// @name         #day 4Play AUTO (ONE-CLICK)
 // @namespace    ardie
-// @version      8.0
+// @version      9.0
 // @icon         https://4play.to/assets/logo-gafv6ktz.png
 // @match        *://4play.to/*
 // @match        *://*.4play.to/*
@@ -14,276 +14,165 @@
 (function () {
     'use strict';
 
-    /* =======================================================
-       HELPER: tunggu elemen, bukan sleep buta
-       ======================================================= */
-
-    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-
-    function waitForAny(selectors, timeout = 8000) {
-        const list = Array.isArray(selectors) ? selectors : [selectors];
-
-        const find = () => {
-            for (const s of list) {
-                const el = document.querySelector(s);
-                if (el) return el;
-            }
-            return null;
-        };
-
-        return new Promise((resolve) => {
-            const found = find();
-            if (found) return resolve(found);
-
-            let done = false;
-            const finish = (el) => {
-                if (done) return;
-                done = true;
-                obs.disconnect();
-                clearTimeout(t);
-                resolve(el);
-            };
-
-            const obs = new MutationObserver(() => {
-                const el = find();
-                if (el) finish(el);
-            });
-            obs.observe(document.documentElement, { childList: true, subtree: true });
-
-            const t = setTimeout(() => finish(find()), timeout);
-        });
-    }
-
-    /* =======================================================
-       DETEKSI HALAMAN DETAIL
-       ======================================================= */
-
-    const isDetailPage = () => {
-        return document.querySelector('.reply2see_reply') !== null ||
-               document.querySelector('.ReplyPlaceholder') !== null ||
-               document.querySelector('button.SplitDropdown-button') !== null;
-    };
-
-    /* =======================================================
-       1. ANTI ADBLOCK & OVERLAY NUKE
-       Diperkecil cakupannya: dulu query semua div ber-inline
-       style, sekarang hanya anak langsung <body> supaya tidak
-       memicu style-recalc di seluruh dokumen.
-       ======================================================= */
-
+    /* ============ 1. ANTI ADBLOCK (sama, tetap ringan) ============ */
     function safeRemove(el) {
-        if (!el || !el.parentElement) return;
-        // jangan pernah menghapus elemen yang berisi UI penting
-        if (el.id === 'ardie-4play-btn') return;
+        if (!el || !el.parentElement || el.id === 'day-4play-btn') return;
         if (el.querySelector('textarea, form, video, input[type="text"]')) return;
         el.remove();
     }
 
-    function nuke4PlayAds() {
-        // banner / iframe iklan
-        document.querySelectorAll(
-            '#aads-banner-slot, iframe[src*="a-ads.com"], iframe[src*="aads.com"]'
-        ).forEach(safeRemove);
-
-        // overlay full-screen: hanya anak langsung body
-        document.querySelectorAll('body > div[style*="position: fixed"], body > div[style*="position:fixed"]')
-            .forEach(el => {
-                const cs = getComputedStyle(el);
-                if (
-                    parseInt(cs.zIndex || '0', 10) >= 999 &&
-                    el.offsetWidth >= window.innerWidth * 0.9 &&
-                    el.offsetHeight >= window.innerHeight * 0.9
-                ) {
-                    safeRemove(el);
-                }
-            });
-
-        // paksa unlock scroll
+    function nukeAds() {
+        document.querySelectorAll('#aads-banner-slot, iframe[src*="a-ads.com"], iframe[src*="aads.com"]').forEach(safeRemove);
+        document.querySelectorAll('body > div[style*="position: fixed"], body > div[style*="position:fixed"]').forEach(el => {
+            const cs = getComputedStyle(el);
+            if (parseInt(cs.zIndex || '0', 10) >= 999 &&
+                el.offsetWidth >= innerWidth * 0.9 && el.offsetHeight >= innerHeight * 0.9) safeRemove(el);
+        });
         if (document.body) {
             document.body.style.overflow = 'auto';
             document.body.style.pointerEvents = 'auto';
         }
     }
 
-    /* =======================================================
-       2. TEMPLATE KOMENTAR
-       ======================================================= */
+    let nukeTimer = null;
+    new MutationObserver(() => {
+        if (nukeTimer) return;
+        nukeTimer = setTimeout(() => { nukeTimer = null; nukeAds(); }, 400);
+    }).observe(document.documentElement, { childList: true, subtree: true });
 
-    const templates = [
-        "Ini yang gua cari-cari, save dulu ya", "Mantap admin", "terima kasih banyak pak",
-        "Gila keren sih, gua download dulu", "Makasih banget udah share, kepake nih",
-        "Ini legit banget, gua simpen dulu", "Mantap parah, izin ambil ya bro",
-        "Wah dapet harta karun nih, thanks ya", "Nice banget ini, langsung gua amankan",
-        "Ini sih legit, thanks banyak bro", "Akhirnya nemu juga, langsung save",
-        "Mantap, ini yang gua butuhin", "Wah jarang ada yang share beginian",
-        "Auto download ini mah", "Keren sih, langsung masuk koleksi", "izin analisa",
-        "Ini sih wajib disimpen", "Thanks ya, kepake banget ini",
-        "Baru nemu, langsung gas download", "Mantap banget share-nya",
-        "Ini sih gak boleh kelewat", "Wah mantap, langsung gua ambil",
-        "Ini yang gua cari dari kemarin", "Gila ini lengkap banget",
-        "Auto save sebelum hilang", "Keren banget sih, makasih ya"
+    /* ============ 2. UNLOCK LEWAT API (tanpa klik balas, tanpa reload) ============ */
+
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const TPL = [
+        "mantap, izin simpen ya", "keren banget ini, thanks bro", "izin ambil gan",
+        "akhirnya nemu juga, makasih", "gas download", "mantap parah, save dulu",
+        "wah harta karun, thanks ya", "izin analisa abangku", "nice share, kepake nih",
+        "langsung amankan sebelum hilang"
     ];
+    const esc = s => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-    const randomTemplate = () => templates[Math.floor(Math.random() * templates.length)];
+    const csrf = () => (window.app && app.session && app.session.csrfToken) || '';
+    const discussionId = () => {
+        const m = location.pathname.match(/\/(?:koleksi|d|t)\/(\d+)/);
+        return m ? m[1] : (window.app && app.discussion ? String(app.discussion.id()) : null);
+    };
 
-    /* =======================================================
-       3. MAIN AUTOMATION FLOW
-       ======================================================= */
+    async function firstPostHtml(id) {
+        const r = await fetch(`/api/posts?filter%5Bdiscussion%5D=${id}&sort=number&page%5Blimit%5D=1`, {
+            credentials: 'include',
+            headers: { Accept: 'application/json, text/plain, */*' }
+        });
+        const j = await r.json();
+        return j.data?.[0]?.attributes?.contentHtml || '';
+    }
 
-    const RELOAD_KEY = 'day4playReloadAt';
+    async function postComment(id, content) {
+        const r = await fetch('/api/posts', {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/plain, */*', 'X-CSRF-Token': csrf() },
+            body: JSON.stringify({
+                data: {
+                    type: 'posts',
+                    attributes: { content },
+                    relationships: { discussion: { data: { type: 'discussions', id } } }
+                }
+            })
+        });
+        return { ok: r.ok, status: r.status, body: r.ok ? '' : (await r.text()).slice(0, 200) };
+    }
 
-    async function run4PlayAutomation(btn) {
-        if (btn) btn.disabled = true;
+    const linksFrom = html => {
+        const box = html.match(/reply2see unlocked[\s\S]*?(?=<\/div>\s*$|$)/);
+        const scope = box ? box[0] : html;
+        return [...new Set((scope.match(/href="(https?:\/\/[^"]+)"/g) || [])
+            .map(h => h.slice(6, -1))
+            .filter(u => !/4play\.to|t\.me|discord/.test(u)))];
+    };
 
+    /* ============ 3. UI HASIL ============ */
+
+    function showPanel(text, links) {
+        let panel = document.getElementById('day-4play-panel');
+        if (!panel) {
+            panel = document.createElement('div');
+            panel.id = 'day-4play-panel';
+            panel.style.cssText = `position:fixed;right:20px;bottom:20px;z-index:2147483647;width:min(92vw,420px);
+                background:#111;color:#eee;border:1px solid #333;border-radius:14px;padding:14px;
+                font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;box-shadow:0 10px 30px rgba(0,0,0,.5)`;
+            document.body.appendChild(panel);
+        }
+        const rows = links.map(u => `
+            <div style="display:flex;gap:8px;align-items:center;margin:8px 0">
+                <a href="${esc(u)}" target="_blank" rel="noopener"
+                   style="flex:1;color:#7fd1ff;word-break:break-all;text-decoration:none">${esc(u)}</a>
+                <button data-copy="${esc(u)}" style="background:#ff4d6d;border:0;color:#fff;border-radius:8px;padding:6px 10px;cursor:pointer">copy</button>
+            </div>`).join('');
+        panel.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                <strong style="color:#ff4d6d">4PLAY</strong>
+                <span id="day-4play-close" style="cursor:pointer;color:#888">tutup ✕</span>
+            </div>
+            <div style="color:#aaa;margin-bottom:8px">${esc(text)}</div>
+            ${rows || ''}`;
+        panel.querySelector('#day-4play-close').onclick = () => panel.remove();
+        panel.querySelectorAll('button[data-copy]').forEach(b => {
+            b.onclick = () => {
+                navigator.clipboard.writeText(b.dataset.copy).then(() => {
+                    b.textContent = 'copied';
+                    setTimeout(() => (b.textContent = 'copy'), 1200);
+                }).catch(() => {});
+            };
+        });
+        if (links[0]) navigator.clipboard.writeText(links[0]).catch(() => {});
+    }
+
+    /* ============ 4. MAIN ============ */
+
+    async function run(btn) {
+        const id = discussionId();
+        if (!id) return showPanel('buka halaman thread dulu', []);
+        btn.disabled = true; btn.textContent = '...';
         try {
-            console.log('🚀 4Play Automation Started');
+            let html = await firstPostHtml(id);
+            let links = linksFrom(html);
 
-            // STEP 1: Klik Balas / Reply
-            const replyBtn = await waitForAny(
-                ['.reply2see_reply', 'button.SplitDropdown-button'],
-                6000
-            );
-            if (!replyBtn) {
-                console.log('❌ Tombol balas tidak ditemukan');
-                return;
-            }
-            replyBtn.click();
-            console.log('✅ Klik balas');
-
-            // STEP 2: Isi Komentar
-            const textarea = await waitForAny(['textarea'], 6000);
-            if (!textarea) {
-                console.log('❌ Textarea tidak ditemukan');
-                return;
+            if (!links.length) {
+                const res = await postComment(id, TPL[Math.floor(Math.random() * TPL.length)]);
+                if (!res.ok && res.status !== 422 && res.status !== 403) {
+                    return showPanel(`komentar gagal (${res.status}) ${res.body}`, []);
+                }
+                for (let i = 0; i < 10 && !links.length; i++) {
+                    await sleep(500);
+                    html = await firstPostHtml(id);
+                    links = linksFrom(html);
+                }
             }
 
-            textarea.focus();
-            textarea.value = randomTemplate();
-            textarea.dispatchEvent(new Event('input', { bubbles: true }));
-            textarea.dispatchEvent(new Event('change', { bubbles: true }));
-
-            console.log('✅ Komentar diisi');
-            await sleep(600);
-
-            // STEP 3: Submit
-            const submitBtn = await waitForAny([
-                'button.Composer-submit',
-                'button[itemclassname="App-primaryControl"]',
-                'button.Button--primary'
-            ], 6000);
-
-            if (!submitBtn) {
-                console.log('❌ Tombol submit tidak ditemukan');
-                return;
-            }
-
-            submitBtn.click();
-            console.log('✅ Comment dikirim');
-
-            await sleep(2000);
-
-            // STEP 4: Balik ke postingan utama
-            const firstPostBtn = document.querySelector('a.Scrubber-first');
-            if (firstPostBtn) {
-                firstPostBtn.click();
-                console.log('✅ Kembali ke Postingan Awal');
-                await sleep(800);
-            }
-
-            // STEP 5: Scroll ke konten tersembunyi
-            const hiddenContent = await waitForAny(
-                ['.reply2see', '.bbcode-hide'],
-                5000
-            );
-            if (hiddenContent) {
-                hiddenContent.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                console.log('✅ Scroll ke konten tersembunyi');
-                await sleep(800);
-            }
-
-            // STEP 6: Reload — TAPI dengan pengaman anti-loop.
-            // Kalau reload terakhir < 15 detik lalu, jangan reload lagi.
-            const last = parseInt(sessionStorage.getItem(RELOAD_KEY) || '0', 10);
-            if (Date.now() - last > 15000) {
-                sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
-                console.log('🔄 Refreshing page...');
-                location.reload();
-            } else {
-                console.log('⏭ Reload dilewati (mencegah loop)');
-            }
-
-        } catch (err) {
-            console.error('❌ Automation error:', err);
+            if (links.length) showPanel(`${links.length} link & sudah dicopy`, links);
+            else showPanel('masih terkunci — cek apakah akun kena limit komentar', []);
+        } catch (e) {
+            showPanel('error: ' + e.message, []);
         } finally {
-            if (btn) btn.disabled = false;
+            btn.disabled = false; btn.textContent = '🚀 4PLAY';
         }
     }
 
-    /* =======================================================
-       4. FLOATING BUTTON
-       ======================================================= */
+    /* ============ 5. BUTTON ============ */
 
-    function createButton() {
-        if (!document.body || document.getElementById('ardie-4play-btn')) return;
-
+    function ensureButton() {
+        if (!document.body || document.getElementById('day-4play-btn')) return;
+        if (!document.querySelector('.reply2see')) return; // cuma di thread berkunci
         const btn = document.createElement('button');
-        btn.id = 'ardie-4play-btn';
-        btn.innerText = '🚀 4PLAY';
-
-        btn.style.cssText = `
-            position: fixed;
-            right: 20px;
-            top: 60%;
-            z-index: 999999;
-            padding: 14px 18px;
-            background: #ff4d6d;
-            color: #fff;
-            border: none;
-            border-radius: 30px;
-            cursor: pointer;
-            box-shadow: 0 4px 10px rgba(0,0,0,.3);
-            font-weight: bold;
-        `;
-
-        btn.onclick = () => run4PlayAutomation(btn);
-
+        btn.id = 'day-4play-btn';
+        btn.textContent = '🚀 4PLAY';
+        btn.style.cssText = `position:fixed;right:20px;top:60%;z-index:2147483647;padding:12px 16px;
+            background:#ff4d6d;color:#fff;border:0;border-radius:30px;cursor:pointer;font-weight:bold;
+            box-shadow:0 4px 10px rgba(0,0,0,.3)`;
+        btn.onclick = () => run(btn);
         document.body.appendChild(btn);
     }
 
-    function removeButton() {
-        const btn = document.getElementById('ardie-4play-btn');
-        if (btn) btn.remove();
-    }
-
-    /* =======================================================
-       5. LOOP PENGGANTI setInterval(1000)
-       MutationObserver + debounce, dan interval ringan
-       hanya untuk urusan tombol (cheap).
-       ======================================================= */
-
-    let nukeTimer = null;
-    function scheduleNuke() {
-        if (nukeTimer) return;
-        nukeTimer = setTimeout(() => {
-            nukeTimer = null;
-            nuke4PlayAds();
-        }, 400);
-    }
-
-    new MutationObserver(scheduleNuke).observe(document.documentElement, {
-        childList: true,
-        subtree: true
-    });
-
-    nuke4PlayAds();
-
-    // tombol: cukup cek tiap 1.5 detik, operasinya ringan (1 querySelector)
-    setInterval(() => {
-        if (isDetailPage()) {
-            createButton();
-        } else {
-            removeButton();
-        }
-    }, 1500);
-
+    nukeAds();
+    setInterval(ensureButton, 1500);
 })();

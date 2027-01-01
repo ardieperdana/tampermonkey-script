@@ -12,12 +12,12 @@ The full Indonesian notes live in [`z_readme.md`](z_readme.md) (named with a
 
 | File | Version | What it does |
 |---|---|---|
-| `4play.to-quick.user.js` | 8.0 | Auto-comment + anti-adblock for 4play.to |
+| `4play.to-quick.user.js` | 9.0 | One-click unlock (API) + anti-adblock for 4play.to |
 | `heavenlydistrict-quick.user.js` | 6.0 | Auto-comment + auto-like + anti-adblock |
 | `instmod-redirect.user.js` | 1.4 | Shows the real download links (Mediafire/Drive) inline on `instmod.com` without countdown/ads |
 | `subautoextract.user.js` | 1.5 | Extracts subtitles from Subsource/SubDL without ZIP |
 | `twitterdomainguard.user.js` | 4.6 | Blocks "gocek" domains from X/Twitter |
-| `videojumpguard.user.js` | 2.1 | **Combined**: video jump controls + redirect guard in one script |
+| `videojumpguard.user.js` | 2.2 | **Combined**: video jump controls + redirect guard + HLS fallback (hls.js) in one script |
 | `yt-ytmusic-premium.user.js` | 3.2 | Premium logo on YouTube & YouTube Music |
 
 ### Removed scripts (superseded by `videojumpguard`)
@@ -67,6 +67,21 @@ Tampermonkey offer the update as a new entry. If you end up with two entries
 with the same name after updating, just delete the old one once.
 
 ## Fix log v8/v6/v1.x/v4/v9/v3.x
+
+### `videojumpguard` → 2.2
+- **HLS fallback (hls.js) for browsers without native HLS** — Firefox desktop,
+  Firefox Android, desktop Chrome/Chromium. When a `<video>` (or its `<source>`)
+  points at an `.m3u8`, the script loads hls.js (jsDelivr → unpkg → cdnjs
+  fallback) and attaches it with `loadSource` + `attachMedia`, so `.m3u8`-only
+  players (e.g. `xapd.online` `stream.php`) actually play instead of hanging at
+  `readyState 0`.
+- Browsers with real native HLS (Safari/iOS, Chrome Android) are left alone
+  (`canPlayType('application/vnd.apple.mpegurl') === 'probably'`).
+- Works for videos added later (iframes, SPA) via `loadstart`/`error` capture
+  listeners, the 800 ms loop, and a `boot()` scan; one hls.js instance per
+  video (`WeakMap`/`WeakSet` guard).
+- New grants/connects: `@grant unsafeWindow`, `@connect cdn.jsdelivr.net`,
+  `@connect unpkg.com`, `@connect cdnjs.cloudflare.com`.
 
 ### `videojumpguard` → 2.0
 - **Instant cross-tab / cross-tab-device sync** of the guarded-site list.
@@ -151,15 +166,15 @@ with the same name after updating, just delete the old one once.
 - `alert()` replaced with a toast (does not block the UI).
 - File names are sanitized; `credentials` fixed for SubDL.
 
-### `4play.to-quick` → 8.0
-- Blind `sleep()` replaced with `waitForAny()` → does not fail on slow
-  connections.
-- `setInterval(1000)` replaced with MutationObserver + debounce (400 ms).
-- Overlay sweep limited to `body > div`, no longer the whole document.
-- Elements containing `textarea/form/video/input` are never removed.
-- `location.reload()` guarded with `sessionStorage` (anti-loop).
-- `@match` covers subdomains; `@all-frames` removed.
-- **Auto-comment is kept** as requested.
+### `4play.to-quick` → 9.0
+- No more UI clicking: unlocks straight through the `/api/posts` endpoint
+  (comment once, then re-read the first post) → no reload, no scroll dance.
+- Reads the hidden link from `contentHtml` of post #1, which the server only
+  unlocks after your comment.
+- Result panel shows every link with a copy button; first link is copied
+  automatically.
+- Skips posting when the thread is already unlocked.
+- Ad-overlay nuking kept, still MutationObserver + debounce.
 
 ### `heavenlydistrict-quick` → 6.0
 - `document.querySelectorAll('*')` + `getComputedStyle()` per element
