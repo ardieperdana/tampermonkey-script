@@ -12,7 +12,7 @@ The full Indonesian notes live in [`z_readme.md`](z_readme.md) (named with a
 
 | File | Version | What it does |
 |---|---|---|
-| `4play.to-quick.user.js` | 9.0 | One-click unlock (API) + anti-adblock for 4play.to |
+| `4play.to-quick.user.js` | 9.1 | One-click unlock (API) + anti-adblock for 4play.to |
 | `heavenlydistrict-quick.user.js` | 7.0 | One-click unlock (API) + auto-like + anti-adblock |
 | `instmod-redirect.user.js` | 1.6 | Shows the real download links (Mediafire/Drive) inline on `instmod.com` without countdown/ads + one-click 🚀 panel grouped per APK version, with a loose-anchor fallback if the site layout changes |
 | `subautoextract.user.js` | 1.5 | Extracts subtitles from Subsource/SubDL without ZIP |
@@ -165,6 +165,23 @@ with the same name after updating, just delete the old one once.
   mutation.
 - `alert()` replaced with a toast (does not block the UI).
 - File names are sanitized; `credentials` fixed for SubDL.
+
+### `4play.to-quick` → 9.1
+- **Fix: script skipped commenting and just copied preview links** (e.g.
+  imagebam/telegram) when the thread was still `reply2see locked`. Post #1
+  always contains links outside the gate, so `linksFrom()` returned 4 links
+  from the preview block and the "already unlocked, skip comment" check
+  passed → no comment was ever posted.
+- `linksFrom()` now extracts only the `<div class="reply2see locked|unlocked">`
+  block (nested divs balanced) and returns `[]` while it is still `locked`.
+  No more fallback to the whole post HTML.
+- `run()` now detects the lock explicitly (`reply2see locked`) → comments once,
+  polls post #1 (10×, 500 ms) until the block becomes
+  `reply2see unlocked`, then shows only the real collection link(s).
+- API GET uses `cache: 'no-store'` so the re-read is never a cached `locked`
+  response.
+- `&amp;` in hrefs is decoded before showing/copying.
+- UI/messages/panel unchanged from 9.0.
 
 ### `4play.to-quick` → 9.0
 - No more UI clicking: unlocks straight through the `/api/posts` endpoint

@@ -13,7 +13,7 @@ Semua `@namespace` yang menunjuk GitHub memakai `https://github.com/ardieperdana
 
 | File | Versi | Fungsi |
 |---|---|---|
-| `4play.to-quick.user.js` | 9.0 | Unlock sekali klik (API) + anti-adblock untuk 4play.to |
+| `4play.to-quick.user.js` | 9.1 | Unlock sekali klik (API) + anti-adblock untuk 4play.to |
 | `heavenlydistrict-quick.user.js` | 7.0 | Unlock sekali klik (API) + auto-like + anti-adblock |
 | `instmod-redirect.user.js` | 1.6 | Menampilkan link download asli (Mediafire/Drive) langsung di `instmod.com` tanpa countdown/iklan + tombol 🚀 panel hasil |
 | `subautoextract.user.js` | 1.5 | Ekstrak subtitle dari Subsource/SubDL tanpa ZIP |
@@ -178,6 +178,24 @@ dengan nama sama, hapus yang lama sekali saja.
 - MutationObserver di-throttle (250 ms), tidak lagi jalan tiap mutasi DOM.
 - `alert()` diganti toast (tidak memblok UI).
 - Nama file disanitasi; `credentials` diperbaiki untuk SubDL.
+
+### `4play.to-quick` → 9.1
+- **Fix: script tidak komentar dan cuma menyalin link preview** (mis.
+  imagebam/telegram) padahal thread masih `reply2see locked`. Post #1 selalu
+  punya link di luar gate (blok preview), jadi `linksFrom()` mengembalikan 4
+  link dan pengecekan "sudah unlock, skip komentar" ikut lolos → komentar
+  tidak pernah dikirim.
+- `linksFrom()` sekarang hanya mengambil isi
+  `<div class="reply2see locked|unlocked">` (div bersarang dihitung
+  seimbang) dan mengembalikan `[]` selama masih `locked`. Tidak ada lagi
+  fallback ke seluruh HTML post.
+- `run()` mendeteksi kunci secara eksplisit (`reply2see locked`) → komentar
+  sekali, lalu poll post #1 (10×, 500 ms) sampai blok berubah jadi
+  `reply2see unlocked`, baru menampilkan link koleksi aslinya saja.
+- GET API pakai `cache: 'no-store'` supaya pembacaan ulang tidak kena cache
+  jawaban `locked`.
+- `&amp;` di href didecode sebelum ditampilkan/dicopy.
+- UI/pesan/panel tidak berubah dari 9.0.
 
 ### `4play.to-quick` → 9.0
 - Tidak lagi klik UI: unlock langsung lewat endpoint `/api/posts`

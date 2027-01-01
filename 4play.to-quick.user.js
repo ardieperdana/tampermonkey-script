@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         #day 4Play AUTO (ONE-CLICK)
 // @namespace    ardie
-// @version      9.0
+// @version      9.1
 // @icon         https://4play.to/assets/logo-gafv6ktz.png
 // @match        *://4play.to/*
 // @match        *://*.4play.to/*
@@ -60,6 +60,7 @@
     async function firstPostHtml(id) {
         const r = await fetch(`/api/posts?filter%5Bdiscussion%5D=${id}&sort=number&page%5Blimit%5D=1`, {
             credentials: 'include',
+            cache: 'no-store',
             headers: { Accept: 'application/json, text/plain, */*' }
         });
         const j = await r.json();
@@ -82,11 +83,37 @@
         return { ok: r.ok, status: r.status, body: r.ok ? '' : (await r.text()).slice(0, 200) };
     }
 
+    /* Ambil blok <div class="reply2see locked|unlocked"> ... </div> (termasuk nested div)
+       dari contentHtml. Hanya link di dalam blok unlocked yang dianggap hasil unlock. */
+    function reply2seeBlock(html) {
+        const m = /<div class="reply2see (?:unlocked|locked)">/.exec(html);
+        if (!m) return null;
+        const re = /<div\b[^>]*>|<\/div>/g;
+        re.lastIndex = m.index;
+        let depth = 0, t;
+        while ((t = re.exec(html))) {
+            if (t[0] === '</div>') {
+                if (--depth === 0) return html.slice(m.index, re.lastIndex);
+            } else {
+                depth++;
+            }
+        }
+        return html.slice(m.index);
+    }
+
+    const isLocked = html => {
+        const b = reply2seeBlock(html);
+        return !!b && /^<div class="reply2see locked">/.test(b);
+    };
+
     const linksFrom = html => {
-        const box = html.match(/reply2see unlocked[\s\S]*?(?=<\/div>\s*$|$)/);
-        const scope = box ? box[0] : html;
+        const b = reply2seeBlock(html);
+        // Masih terkunci: jangan ambil link preview/imagebam/telegram di luar blok.
+        if (b && isLocked(html)) return [];
+        // Thread tanpa gate reply2see: pakai seluruh isi post seperti sebelumnya.
+        const scope = b || html;
         return [...new Set((scope.match(/href="(https?:\/\/[^"]+)"/g) || [])
-            .map(h => h.slice(6, -1))
+            .map(h => h.slice(6, -1).replace(/&amp;/g, '&'))
             .filter(u => !/4play\.to|t\.me|discord/.test(u)))];
     };
 
@@ -137,12 +164,16 @@
             let html = await firstPostHtml(id);
             let links = linksFrom(html);
 
-            if (!links.length) {
+            // Masih terkunci (atau belum ada link hasil unlock)? komentar dulu,
+            // lalu baca ulang post #1 sampai server mengembalikan blok
+            // "reply2see unlocked". Link di luar blok reply2see (preview,
+            // imagebam, telegram, dll) tidak dianggap hasil unlock.
+            if (isLocked(html) || !links.length) {
                 const res = await postComment(id, TPL[Math.floor(Math.random() * TPL.length)]);
                 if (!res.ok && res.status !== 422 && res.status !== 403) {
                     return showPanel(`komentar gagal (${res.status}) ${res.body}`, []);
                 }
-                for (let i = 0; i < 10 && !links.length; i++) {
+                for (let i = 0; i < 10 && (isLocked(html) || !links.length); i++) {
                     await sleep(500);
                     html = await firstPostHtml(id);
                     links = linksFrom(html);
