@@ -14,7 +14,7 @@ Semua `@namespace` yang menunjuk GitHub memakai `https://github.com/ardieperdana
 | File | Versi | Fungsi |
 |---|---|---|
 | `4play.to-quick.user.js` | 8.0 | Auto-komentar + anti-adblock untuk 4play.to |
-| `heavenlydistrict-quick.user.js` | 6.0 | Auto-komentar + auto-like + anti-adblock |
+| `heavenlydistrict-quick.user.js` | 7.0 | Unlock sekali klik (API) + auto-like + anti-adblock |
 | `instmod-redirect.user.js` | 1.4 | Menampilkan link download asli (Mediafire/Drive) langsung di `instmod.com` tanpa countdown/iklan |
 | `subautoextract.user.js` | 1.5 | Ekstrak subtitle dari Subsource/SubDL tanpa ZIP |
 | `twitterdomainguard.user.js` | 4.6 | Blokir domain "gocek" dari X/Twitter |
@@ -182,14 +182,14 @@ dengan nama sama, hapus yang lama sekali saja.
 - Kalau thread sudah terbuka, tidak komentar lagi.
 - Nuke overlay iklan tetap, masih MutationObserver + debounce.
 
-### `heavenlydistrict-quick` → 6.0
-- `document.querySelectorAll('*')` + `getComputedStyle()` per elemen **dihapus**.
-  Ini penyebab utama lag (≈4000 style-recalc/detik).
-- Feedback loop observer (nuke → mutasi → nuke) dihilangkan: callback hanya
-  memeriksa `addedNodes`, dengan debounce 300 ms.
-- `setInterval(500)` diganti observer + warmup 10x.
-- `sleep()` diganti `waitForAny()`.
-- **Auto-komentar & auto-like tetap dipertahankan** sesuai permintaan.
+### `heavenlydistrict-quick` → 7.0
+- Tidak lagi klik UI: unlock lewat API Flarum (komentar sekali, like post #1
+  via `/api/posts/<id>/likes`, lalu baca ulang post pertama).
+- Gate `bb-hide` dideteksi di `contentHtml`, dipoll sampai hilang.
+- Panel hasil berisi semua link + tombol copy; link pertama otomatis dicopy.
+- Thread yang sudah terbuka dilewati (tanpa komentar/like).
+- `@match` diperluas ke seluruh situs supaya tombol ikut navigasi SPA.
+- Nuke overlay iklan tetap, masih observer + debounce.
 
 ### `twitterdomainguard` → 4.4
 - **Firebase tidak lagi terbuka.** Ada dua mode:

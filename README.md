@@ -13,7 +13,7 @@ The full Indonesian notes live in [`z_readme.md`](z_readme.md) (named with a
 | File | Version | What it does |
 |---|---|---|
 | `4play.to-quick.user.js` | 9.0 | One-click unlock (API) + anti-adblock for 4play.to |
-| `heavenlydistrict-quick.user.js` | 6.0 | Auto-comment + auto-like + anti-adblock |
+| `heavenlydistrict-quick.user.js` | 7.0 | One-click unlock (API) + auto-like + anti-adblock |
 | `instmod-redirect.user.js` | 1.4 | Shows the real download links (Mediafire/Drive) inline on `instmod.com` without countdown/ads |
 | `subautoextract.user.js` | 1.5 | Extracts subtitles from Subsource/SubDL without ZIP |
 | `twitterdomainguard.user.js` | 4.6 | Blocks "gocek" domains from X/Twitter |
@@ -176,14 +176,14 @@ with the same name after updating, just delete the old one once.
 - Skips posting when the thread is already unlocked.
 - Ad-overlay nuking kept, still MutationObserver + debounce.
 
-### `heavenlydistrict-quick` → 6.0
-- `document.querySelectorAll('*')` + `getComputedStyle()` per element
-  **removed**. That was the main cause of lag (≈4000 style recalcs/second).
-- Observer feedback loop (nuke → mutation → nuke) removed: the callback only
-  checks `addedNodes`, with a 300 ms debounce.
-- `setInterval(500)` replaced with an observer + 10× warmup.
-- `sleep()` replaced with `waitForAny()`.
-- **Auto-comment & auto-like are kept** as requested.
+### `heavenlydistrict-quick` → 7.0
+- No more UI clicking: unlocks through the Flarum API (comment once, like
+  post #1 via `/api/posts/<id>/likes`, then re-read the first post).
+- `bb-hide` gate detected in `contentHtml`, polled until it disappears.
+- Result panel with every link + copy button; first link auto-copied.
+- Already-unlocked threads are skipped (no comment, no like).
+- `@match` widened to the whole site so the button follows SPA navigation.
+- Ad-overlay nuking kept, still observer + debounce.
 
 ### `twitterdomainguard` → 4.4
 - **Firebase is no longer wide open.** There are two modes:
