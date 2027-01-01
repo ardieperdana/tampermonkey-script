@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         #day InstaMod - Buka Link Download Langsung
 // @namespace    https://github.com/ardieperdana
-// @version      1.4
+// @version      1.5
 // @description  Tampilkan link download asli instamod.app langsung di halaman instmod.com tanpa countdown & iklan
 // @author       ardieperdana
 // @icon         https://www.instamod.app/favicon.ico
@@ -27,6 +27,107 @@
     const realLinks = (href) => (href || '').split(',')
         .map(s => s.trim())
         .filter(u => /^https?:\/\//i.test(u) && !AD.test(u));
+
+    const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    /* ============================================================
+       Kumpulkan link asli dari container .app_l details
+       (dipakai untuk HTML hasil fetch maupun DOM halaman aktif)
+       ============================================================ */
+    const collectFrom = (root) => {
+        const out = [];
+        const seen = new Set();
+        root.querySelectorAll('.app_l details').forEach(d => {
+            const server = (d.querySelector('.i span')?.textContent || '').trim();
+            const title = (d.querySelector('.t')?.textContent || '').replace(/\s+/g, ' ').trim();
+            d.querySelectorAll('a[href]').forEach(a => {
+                const real = realLinks(a.getAttribute('href'));
+                if (!real.length) return;
+                const url = real[0];
+                if (seen.has(url)) return;
+                seen.add(url);
+                out.push({ server, title, label: a.textContent.trim(), url });
+            });
+        });
+        return out;
+    };
+
+    const parse = (html) => collectFrom(new DOMParser().parseFromString(html, 'text/html'));
+
+    /* ============================================================
+       PANEL + TOMBOL (gaya sama dengan 4play / heavenlydistrict)
+       ============================================================ */
+
+    function showPanel(text, links) {
+        let panel = document.getElementById('day-instmod-panel');
+        if (!panel) {
+            panel = document.createElement('div');
+            panel.id = 'day-instmod-panel';
+            panel.style.cssText = `position:fixed;right:20px;bottom:20px;z-index:2147483647;width:min(92vw,420px);
+                background:#111;color:#eee;border:1px solid #333;border-radius:14px;padding:14px;
+                font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;box-shadow:0 10px 30px rgba(0,0,0,.5)`;
+            document.body.appendChild(panel);
+        }
+        const rows = links.map(l => `
+            <div style="display:flex;gap:8px;align-items:center;margin:8px 0">
+                <a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer nofollow"
+                   style="flex:1;color:#7fd1ff;word-break:break-all;text-decoration:none">${esc(l.url)}</a>
+                <button data-copy="${esc(l.url)}" style="background:#ff4d6d;border:0;color:#fff;border-radius:8px;padding:6px 10px;cursor:pointer">copy</button>
+            </div>`).join('');
+        panel.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                <strong style="color:#ff4d6d">INSTAMOD</strong>
+                <span id="day-instmod-close" style="cursor:pointer;color:#888">tutup ✕</span>
+            </div>
+            <div style="color:#aaa;margin-bottom:8px">${esc(text)}</div>
+            ${rows}`;
+        panel.querySelector('#day-instmod-close').onclick = () => panel.remove();
+        panel.querySelectorAll('button[data-copy]').forEach(b => {
+            b.onclick = () => navigator.clipboard.writeText(b.dataset.copy)
+                .then(() => { b.textContent = 'copied'; setTimeout(() => (b.textContent = 'copy'), 1200); })
+                .catch(() => {});
+        });
+        if (links[0]) navigator.clipboard.writeText(links[0].url).catch(() => {});
+    }
+
+    const gmFetch = (url) => new Promise((resolve, reject) => {
+        GM_xmlhttpRequest({
+            method: 'GET',
+            url,
+            onload: r => (r.status >= 200 && r.status < 300) ? resolve(r.responseText) : reject(new Error('HTTP ' + r.status)),
+            onerror: () => reject(new Error('network')),
+            ontimeout: () => reject(new Error('timeout')),
+            timeout: 20000
+        });
+    });
+
+    const fetchLinks = () => gmFetch('https://www.instamod.app/').then(parse);
+
+    async function run(btn) {
+        btn.disabled = true; btn.textContent = '...';
+        try {
+            const links = isInstamod ? collectFrom(document) : await fetchLinks();
+            if (!links.length) return showPanel('link tidak ditemukan', []);
+            if (isInstmod) render(links);
+            showPanel(`${links.length} link & sudah dicopy`, links);
+        } catch (e) {
+            showPanel('error: ' + e.message, []);
+        } finally {
+            btn.disabled = false; btn.textContent = '🚀 INSTAMOD';
+        }
+    }
+
+    function ensureButton() {
+        if (!document.body || document.getElementById('day-instmod-btn')) return;
+        const btn = document.createElement('button');
+        btn.id = 'day-instmod-btn';
+        btn.textContent = '🚀 INSTAMOD';
+        btn.style.cssText = `position:fixed;right:20px;top:60%;z-index:2147483647;padding:12px 16px;
+            background:#ff4d6d;color:#fff;border:0;border-radius:30px;cursor:pointer;font-weight:bold;
+            box-shadow:0 4px 10px rgba(0,0,0,.3)`;
+        btn.onclick = () => run(btn);
+        document.body.appendChild(btn);
+    }
 
     /* ============================================================
        instamod.app (dibuka langsung): paksa tampilkan link
@@ -67,6 +168,7 @@
                     a.closest('details')?.appendChild(urlBox);
                 });
             });
+            ensureButton();
         };
 
         fix();
@@ -79,39 +181,9 @@
     /* ============================================================
        instmod.com: JANGAN redirect (halaman instamod.app berat).
        Ambil HTML instamod.app via GM_xmlhttpRequest, parsing,
-       lalu tampilkan link asli langsung di halaman ini.
+       lalu tampilkan link asli langsung di halaman ini
        ============================================================ */
     if (!isInstmod) return;
-
-    const gmFetch = (url) => new Promise((resolve, reject) => {
-        GM_xmlhttpRequest({
-            method: 'GET',
-            url,
-            onload: r => (r.status >= 200 && r.status < 300) ? resolve(r.responseText) : reject(new Error('HTTP ' + r.status)),
-            onerror: () => reject(new Error('network')),
-            ontimeout: () => reject(new Error('timeout')),
-            timeout: 20000
-        });
-    });
-
-    const parse = (html) => {
-        const doc = new DOMParser().parseFromString(html, 'text/html');
-        const out = [];
-        const seen = new Set();
-        doc.querySelectorAll('.app_l details').forEach(d => {
-            const server = (d.querySelector('.i span')?.textContent || '').trim();
-            const title = (d.querySelector('.t')?.textContent || '').replace(/\s+/g, ' ').trim();
-            d.querySelectorAll('a[href]').forEach(a => {
-                const real = realLinks(a.getAttribute('href'));
-                if (!real.length) return;
-                const url = real[0];
-                if (seen.has(url)) return;
-                seen.add(url);
-                out.push({ server, title, label: a.textContent.trim(), url });
-            });
-        });
-        return out;
-    };
 
     const box = () => {
         // di halaman instmod.com belum ada #MirrorLinks; buat container sendiri
@@ -164,8 +236,8 @@
 
     const start = () => {
         showStatus('Mengambil link...');
-        gmFetch('https://www.instamod.app/')
-            .then(html => render(parse(html)))
+        fetchLinks()
+            .then(links => render(links))
             .catch(() => {
                 const el = box();
                 el.innerHTML = '';
@@ -175,6 +247,9 @@
                 el.appendChild(a);
             });
     };
+
+    ensureButton();
+    setInterval(ensureButton, 1500);
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', start);
